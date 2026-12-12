@@ -21,18 +21,18 @@ interface ChatMessage {
 }
 
 const SUGGESTED_QUESTIONS_EN = [
-  'Why is a product overpriced?',
-  'Which products have the lowest margins?',
-  'What should I review first on Monday?',
-  'Why raise a price on underpriced items?',
-  'What if all prices rise 5%?',
+  'Which products are priced too high?',
+  'Which products have the lowest profit margins?',
+  'What should I review first today?',
+  'Why should I raise prices on some items?',
+  'What happens if I raise all prices by 5%?',
 ];
 
 const SUGGESTED_QUESTIONS_HI = [
-  'कौन से उत्पाद महंगे (overpriced) हैं और क्यों?',
-  'सबसे कम मार्जिन वाले उत्पाद कौन से हैं?',
-  'सोमवार को मुझे सबसे पहले क्या समीक्षा करनी चाहिए?',
-  'कम कीमत वाले उत्पादों की कीमत क्यों बढ़ाएं?',
+  'कौन से उत्पाद बहुत महंगे हैं और क्यों?',
+  'सबसे कम मुनाफ़े वाले उत्पाद कौन से हैं?',
+  'आज मुझे सबसे पहले क्या देखना चाहिए?',
+  'कुछ उत्पादों की कीमत क्यों बढ़ाएं?',
   'अगर सभी कीमतें 5% बढ़ जाएं तो क्या होगा?',
 ];
 
@@ -52,9 +52,9 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
       role: 'assistant',
       text:
         lang === 'hi'
-          ? 'नमस्ते! मैं Ask Price Pulse हूँ। मैं केवल आपके लोड किए गए डेटा और गणना इंजन के सटीक नंबरों का उपयोग करके उत्तर देता हूँ। नीचे दिए गए किसी भी प्रश्न पर क्लिक करें या अपना सवाल पूछें।'
-          : 'Hi! I am Ask Price Pulse. I answer strictly using your loaded catalog and deterministic engine outputs — never inventing prices, margins, or sources. Pick a quick question below or ask anything about your pricing.',
-      sourceLabel: 'Grounded Engine',
+          ? 'नमस्ते! मैं Price Pulse सहायक हूँ। मैं केवल आपके स्टोर के वास्तविक डेटा के आधार पर आसान भाषा में जवाब देता हूँ। नीचे दिए गए किसी भी सवाल पर क्लिक करें या अपना प्रश्न पूछें।'
+          : 'Hi! I am your Price Pulse helper. I answer using only your real store prices and margins in plain language — never guessing numbers. Tap a question below or ask me anything.',
+      sourceLabel: 'Based on your store data',
     },
   ]);
 

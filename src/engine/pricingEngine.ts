@@ -1168,34 +1168,34 @@ function buildExplanationText(params: {
   let hi = '';
 
   if (status === 'OVERPRICED') {
-    en = `Priced ${gapStr} above market median (${mktStr} equivalent) while sales are declining (${trendStr}). Recommend a moderate cut from ${curStr} to ${recStr} (margin ${currentMarginPct}% → ${projectedMarginPct}%, above ${formatINR(activeGuardrailMin)} guardrail).`;
-    hi = `कीमत बाज़ार माध्यिका (${mktStr} समतुल्य) से ${gapStr} अधिक है और बिक्री घट रही है (${trendStr})। कीमत ${curStr} से घटाकर ${recStr} करने की सलाह है (मार्जिन ${currentMarginPct}% → ${projectedMarginPct}%, न्यूनतम सीमा ${formatINR(activeGuardrailMin)} से ऊपर)।`;
+    en = `Your ${product.product_name} is priced higher than similar products in the market (around ${mktStr}), and recent sales have slowed down. Consider reducing the price from ${curStr} to ${recStr} to stay competitive while keeping a safe ${projectedMarginPct}% profit margin.`;
+    hi = `आपका ${product.product_name} बाज़ार के समान उत्पादों (लगभग ${mktStr}) से महंगा है और हाल में बिक्री घटी है। प्रतिस्पर्धी बने रहने के लिए कीमत ${curStr} से घटाकर ${recStr} करने पर विचार करें (सुरक्षित ${projectedMarginPct}% मुनाफ़ा बना रहेगा)।`;
   } else if (status === 'UNDERPRICED') {
-    en = `Priced ${gapStr} below market median (${mktStr} equivalent) with margin ${currentMarginPct}% below your ${settings.targetMarginPct}% target and ${salesTrendLabel.toLowerCase()} sales (${trendStr}). Recommend raising from ${curStr} to ${recStr} (margin → ${projectedMarginPct}%).`;
-    hi = `कीमत बाज़ार माध्यिका (${mktStr} समतुल्य) से ${gapStr} कम है, मार्जिन ${currentMarginPct}% आपके ${settings.targetMarginPct}% लक्ष्य से कम है और बिक्री ${salesTrendLabel === 'Growing' ? 'बढ़ रही' : 'स्थिर'} है (${trendStr})। कीमत ${curStr} से बढ़ाकर ${recStr} करने की सलाह है (मार्जिन → ${projectedMarginPct}%)।`;
+    en = `Your ${product.product_name} is priced lower than similar products in the market (around ${mktStr}), and your profit margin (${currentMarginPct}%) is below your ${settings.targetMarginPct}% goal. Since customers are still buying steadily, consider raising the price from ${curStr} to ${recStr} to lift your margin to ${projectedMarginPct}%.`;
+    hi = `आपका ${product.product_name} बाज़ार के समान उत्पादों (लगभग ${mktStr}) से सस्ता है और आपका मार्जिन (${currentMarginPct}%) आपके ${settings.targetMarginPct}% लक्ष्य से कम है। बिक्री अच्छी होने के कारण कीमत ${curStr} से बढ़ाकर ${recStr} करने पर विचार करें (मार्जिन ${projectedMarginPct}% हो जाएगा)।`;
   } else if (status === 'COMPETITIVE') {
-    en = `Priced ${gapStr} vs market median (${mktStr} equivalent), well within your ±${settings.marketBandPct}% market band with ${currentMarginPct}% margin. No price change needed.`;
-    hi = `कीमत बाज़ार माध्यिका (${mktStr} समतुल्य) की तुलना में ${gapStr} है, जो आपकी ±${settings.marketBandPct}% बाज़ार सीमा के भीतर है (मार्जिन ${currentMarginPct}%)। कीमत बदलने की आवश्यकता नहीं है।`;
+    en = `Your price (${curStr}) looks competitive compared to similar products in the market (around ${mktStr}), with a ${currentMarginPct}% profit margin. No change is needed.`;
+    hi = `आपकी कीमत (${curStr}) बाज़ार के समान उत्पादों (लगभग ${mktStr}) के मुकाबले बिल्कुल सही है और मार्जिन ${currentMarginPct}% है। कोई बदलाव आवश्यक नहीं है।`;
   } else {
     // KEEP CURRENT PRICE
     if (subStatus === 'premium') {
-      en = `Premium product: do not compete on price. Priced ${gapStr} above market (${mktStr}), yet sales remain ${salesTrendLabel.toLowerCase()} (${trendStr}) with a strong ${currentMarginPct}% margin.`;
-      hi = `प्रीमियम उत्पाद: कीमत पर प्रतिस्पर्धा न करें। बाज़ार (${mktStr}) से ${gapStr} ऊपर होने के बावजूद बिक्री ${salesTrendLabel === 'Growing' ? 'बढ़ रही' : 'स्थिर'} है (${trendStr}) और मार्जिन ${currentMarginPct}% मजबूत है।`;
+      en = `Your price (${curStr}) is higher than similar products (${mktStr}), yet customers continue buying steadily with a strong ${currentMarginPct}% margin. Keep your current price — no need to discount.`;
+      hi = `आपकी कीमत (${curStr}) बाज़ार (${mktStr}) से ऊपर है, फिर भी ग्राहक लगातार खरीद रहे हैं और आपका मार्जिन ${currentMarginPct}% मजबूत है। अपनी वर्तमान कीमत बनाए रखें।`;
     } else if (subStatus === 'value') {
-      en = `Value positioning: priced ${gapStr} below market (${mktStr}), while your margin is already healthy at ${currentMarginPct}% (target ${settings.targetMarginPct}%). Keep current price.`;
-      hi = `वैल्यू पोजिशनिंग: बाज़ार (${mktStr}) से ${gapStr} नीचे होने के बावजूद आपका मार्जिन ${currentMarginPct}% स्वस्थ है (लक्ष्य ${settings.targetMarginPct}%)। वर्तमान कीमत बनाए रखें।`;
+      en = `Your price (${curStr}) is attractively below the market (${mktStr}), and your profit margin is already healthy at ${currentMarginPct}%. No change is needed.`;
+      hi = `आपकी कीमत (${curStr}) बाज़ार (${mktStr}) से कम है, फिर भी आपका मार्जिन ${currentMarginPct}% स्वस्थ है। वर्तमान कीमत बनाए रखें।`;
     } else if (subStatus === 'outdated') {
-      en = `All matched competitor listings are older than ${settings.staleDataLimitDays} days (outdated). Confidence is Low — refresh market data before changing price.`;
-      hi = `सभी मिलान किए गए प्रतिस्पर्धी डेटा ${settings.staleDataLimitDays} दिनों से अधिक पुराने हैं। विश्वास स्तर कम है — कीमत बदलने से पहले बाज़ार डेटा अपडेट करें।`;
+      en = `There is not enough recent market data to suggest a change — matched competitor prices are older than ${settings.staleDataLimitDays} days. Keep your current price until fresh prices are added.`;
+      hi = `बदलाव का सुझाव देने के लिए पर्याप्त ताज़ा बाज़ार डेटा नहीं है — मिलान की गई कीमतें ${settings.staleDataLimitDays} दिनों से अधिक पुरानी हैं। ताज़ा डेटा जुड़ने तक वर्तमान कीमत रखें।`;
     } else {
-      en = `No usable fresh competitor matches available. Confidence is Low — confirm matches or add competitor listings before changing price.`;
-      hi = `कोई उपयोगी ताज़ा प्रतिस्पर्धी मिलान उपलब्ध नहीं है। विश्वास स्तर कम है — कीमत बदलने से पहले मिलान की पुष्टि करें।`;
+      en = `There is not enough comparable market data yet to suggest a reliable price change. Keep your current price for now.`;
+      hi = `विश्वसनीय सुझाव देने के लिए अभी पर्याप्त समान बाज़ार डेटा उपलब्ध नहीं है। फिलहाल अपनी वर्तमान कीमत बनाए रखें।`;
     }
   }
 
   if (guardrailClamped) {
-    en += ` Margin guardrail applied: price kept at or above ${formatINR(activeGuardrailMin)}.`;
-    hi += ` मार्जिन सुरक्षा सीमा लागू: कीमत ${formatINR(activeGuardrailMin)} या उससे अधिक रखी गई है।`;
+    en += ` Your minimum profit rule kept this suggestion at or above ${formatINR(activeGuardrailMin)}.`;
+    hi += ` आपके न्यूनतम मुनाफ़ा नियम के कारण यह सुझाव ${formatINR(activeGuardrailMin)} या उससे ऊपर रखा गया है।`;
   }
   if (stockAdviceEn) en += ` ${stockAdviceEn}`;
   if (stockAdviceHi) hi += ` ${stockAdviceHi}`;

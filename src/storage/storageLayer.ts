@@ -32,6 +32,7 @@ class LocalStorageAdapter implements StorageAdapter {
         importFinishedAt: parsed.importFinishedAt ?? null,
         firstInsightAt: parsed.firstInsightAt ?? null,
         hasUserUploadedData: Boolean(parsed.hasUserUploadedData),
+        hasCompletedOnboarding: Boolean(parsed.hasCompletedOnboarding),
         geminiMatchSuggestions: parsed.geminiMatchSuggestions ?? {},
       };
     } catch {
@@ -58,7 +59,7 @@ class LocalStorageAdapter implements StorageAdapter {
 
 export const storage: StorageAdapter = new LocalStorageAdapter();
 
-export function createDemoInitialState(): AppStorageState {
+export function createDemoInitialState(completedOnboarding = true): AppStorageState {
   const demo = buildGreenLeafDemoData();
   const importDone = new Date(Date.now() - 2400).toISOString();
   const firstInsight = new Date().toISOString();
@@ -76,11 +77,12 @@ export function createDemoInitialState(): AppStorageState {
     importFinishedAt: importDone,
     firstInsightAt: firstInsight,
     hasUserUploadedData: false,
+    hasCompletedOnboarding: completedOnboarding,
     geminiMatchSuggestions: {},
   };
 }
 
-export function createEmptyState(): AppStorageState {
+export function createEmptyState(completedOnboarding = false): AppStorageState {
   return {
     products: [],
     sales: [],
@@ -94,6 +96,7 @@ export function createEmptyState(): AppStorageState {
     importFinishedAt: null,
     firstInsightAt: null,
     hasUserUploadedData: false,
+    hasCompletedOnboarding: completedOnboarding,
     geminiMatchSuggestions: {},
   };
 }

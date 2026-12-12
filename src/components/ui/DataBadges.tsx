@@ -7,7 +7,6 @@ import {
   Clock,
   Database,
   HelpCircle,
-  MinusCircle,
   ShieldCheck,
   Sparkles,
   XCircle,
@@ -25,33 +24,32 @@ export const StatusBadge: React.FC<{
 }> = ({ status, subStatus }) => {
   if (status === 'OVERPRICED') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-danger/12 text-danger whitespace-nowrap shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-danger/12 text-danger whitespace-nowrap shrink-0">
         <ArrowDownRight className="w-3.5 h-3.5" />
-        OVERPRICED
+        Too High
       </span>
     );
   }
   if (status === 'UNDERPRICED') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-brand/15 text-dark-forest whitespace-nowrap shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-brand/16 text-dark-forest whitespace-nowrap shrink-0">
         <ArrowUpRight className="w-3.5 h-3.5 text-amber-brand" />
-        UNDERPRICED
+        Too Low
       </span>
     );
   }
-  if (status === 'COMPETITIVE') {
+  if (subStatus === 'outdated' || subStatus === 'no_data') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-brand/12 text-emerald-brand whitespace-nowrap shrink-0">
-        <CheckCircle2 className="w-3.5 h-3.5" />
-        COMPETITIVE
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-light-grey text-dark-forest/75 whitespace-nowrap shrink-0">
+        <Clock className="w-3.5 h-3.5" />
+        Good Price · Needs Data
       </span>
     );
   }
-  const label = subStatus === 'premium' ? 'KEEP · Premium' : subStatus === 'value' ? 'KEEP · Value' : 'KEEP CURRENT';
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-olive/18 text-dark-forest whitespace-nowrap shrink-0">
-      <MinusCircle className="w-3.5 h-3.5 text-olive" />
-      {label}
+    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-brand/12 text-emerald-brand whitespace-nowrap shrink-0">
+      <CheckCircle2 className="w-3.5 h-3.5" />
+      Good Price
     </span>
   );
 };

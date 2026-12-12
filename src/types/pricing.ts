@@ -386,5 +386,6 @@ export interface AppStorageState {
   importFinishedAt: string | null;
   firstInsightAt: string | null;
   hasUserUploadedData: boolean;
+  hasCompletedOnboarding: boolean;
   geminiMatchSuggestions: Record<string, { same_product_type: boolean; variant_conflict: boolean; reason: string }>;
 }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AppStorageState,
   AuditLogEntry,
+  CompetitorListing,
   EventReminder,
   Product,
   RecommendationDecisionRecord,
@@ -14,16 +15,16 @@ import { createDemoInitialState, storage } from './storage/storageLayer';
 import { formatINR } from './utils/format';
 import { AppShell, PageId } from './components/layout/AppShell';
 import { ToastContainer, ToastMessage } from './components/ui/Primitives';
-import { DemoStepItem } from './components/ui/VisualMeters';
-import { OverviewPage } from './pages/OverviewPage';
+import { WelcomePage } from './pages/WelcomePage';
+import { HomePage } from './pages/HomePage';
+import { UploadPage } from './pages/UploadPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { MarketIntelligencePage } from './pages/MarketIntelligencePage';
-import { RecommendationsPage } from './pages/RecommendationsPage';
+import { AdviceFilterTab, RecommendationsPage } from './pages/RecommendationsPage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { CompliancePage } from './pages/CompliancePage';
 import { SettingsPage } from './pages/SettingsPage';
-import { CsvImportModal } from './components/modals/CsvImportModal';
 import { AskAssistantDrawer } from './components/panels/AskAssistantDrawer';
 
 function makeAudit(
@@ -44,14 +45,15 @@ export default function App() {
   const [state, setState] = useState<AppStorageState>(() => {
     const saved = storage.load();
     if (saved) return saved;
-    const demo = createDemoInitialState();
-    storage.save(demo);
-    return demo;
+    // First-time visitors start on the friendly Welcome screen with demo data ready to explore
+    const initial = createDemoInitialState(false);
+    storage.save(initial);
+    return initial;
   });
 
-  const [activePage, setActivePage] = useState<PageId>('overview');
+  const [activePage, setActivePage] = useState<PageId>('home');
+  const [adviceFilterTab, setAdviceFilterTab] = useState<AdviceFilterTab>('all');
   const [globalSearch, setGlobalSearch] = useState('');
-  const [importOpen, setImportOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [simulatorProductId, setSimulatorProductId] = useState<string | null>(null);
   const [highlightedRecProductId, setHighlightedRecProductId] = useState<string | null>(null);
@@ -97,30 +99,34 @@ export default function App() {
     ]
   );
 
-  // Guided 6-step demo progress bar
-  const demoSteps: DemoStepItem[] = useMemo(() => {
-    const hasProducts = state.products.length > 0;
-    const hasMatches = analyses.some((a) => a.usableMatches.length > 0);
-    const hasPricePos = analyses.some((a) => a.marketMedianUnitPrice !== null);
-    const hasFlags = summary.overpricedCount + summary.underpricedCount + summary.competitiveCount > 0;
-    const hasRecs = analyses.length > 0;
-    const hasDecision = state.recommendationDecisions.length > 0;
-    return [
-      { num: 1, id: 'upload', label: '1 Upload', done: hasProducts, targetPage: 'products' },
-      { num: 2, id: 'match', label: '2 Match', done: hasMatches, targetPage: 'market' },
-      { num: 3, id: 'pos', label: '3 Price position', done: hasPricePos, targetPage: 'market' },
-      { num: 4, id: 'flags', label: '4 Flags', done: hasFlags, targetPage: 'overview' },
-      { num: 5, id: 'rec', label: '5 Recommend', done: hasRecs, targetPage: 'recommendations' },
-      { num: 6, id: 'decide', label: '6 What-if and decide', done: hasDecision, targetPage: 'simulator' },
-    ];
-  }, [state.products.length, state.recommendationDecisions.length, analyses, summary]);
+  // Onboarding Actions
+  const handleExploreDemoFromWelcome = () => {
+    const demo = createDemoInitialState(true);
+    setState({ ...demo, settings: { ...demo.settings, language: state.settings.language } });
+    setActivePage('home');
+    pushToast('Welcome! Exploring GreenLeaf Organics demo store.');
+  };
 
-  // Actions
+  const handleUploadFromWelcome = () => {
+    setState((prev) => ({ ...prev, hasCompletedOnboarding: true }));
+    setActivePage('upload');
+  };
+
+  const handleAnalyseFromWelcome = () => {
+    if (state.products.length > 0) {
+      setState((prev) => ({ ...prev, hasCompletedOnboarding: true }));
+      setActivePage('home');
+    } else {
+      handleExploreDemoFromWelcome();
+    }
+  };
+
+  // Core App Actions
   const handleRefreshAnalysis = () => {
     setIsRefreshing(true);
     window.setTimeout(() => {
       setIsRefreshing(false);
-      pushToast('Analysis refreshed using saved owner match decisions and settings.');
+      pushToast('Prices and advice refreshed with your latest settings.');
     }, 350);
   };
 
@@ -131,7 +137,10 @@ export default function App() {
         ...prev,
         settings: { ...prev.settings, language: nextLang },
         auditLog: [
-          makeAudit('settings_change', `Switched display language to ${nextLang === 'hi' ? 'Hindi' : 'English'}.`),
+          makeAudit(
+            'settings_change',
+            `Switched display language to ${nextLang === 'hi' ? 'Hindi' : 'English'}.`
+          ),
           ...prev.auditLog,
         ],
       };
@@ -139,15 +148,16 @@ export default function App() {
   };
 
   const handleLoadDemo = () => {
-    const demo = createDemoInitialState();
-    setState(demo);
-    pushToast('Loaded GreenLeaf Organics demo dataset (40 products, 12 categories).');
+    const demo = createDemoInitialState(true);
+    setState({ ...demo, settings: { ...demo.settings, language: state.settings.language } });
+    setActivePage('home');
+    pushToast('Loaded GreenLeaf Organics demo store (40 products).');
   };
 
   const handleResetDemo = () => {
-    const demo = createDemoInitialState();
-    setState(demo);
-    pushToast('Demo data reset to clean initial state.');
+    const demo = createDemoInitialState(true);
+    setState({ ...demo, settings: { ...demo.settings, language: state.settings.language } });
+    pushToast('Demo store reset to fresh starting prices.');
   };
 
   const handleAddProduct = (product: Product) => {
@@ -156,10 +166,14 @@ export default function App() {
       products: [product, ...prev.products],
       hasUserUploadedData: true,
       auditLog: [
-        makeAudit('product_add', `Added product ${product.product_name} (${product.product_id}) at ${formatINR(product.selling_price)}.`, {
-          product_id: product.product_id,
-          new_value: formatINR(product.selling_price),
-        }),
+        makeAudit(
+          'product_add',
+          `Added product ${product.product_name} (${product.product_id}) at ${formatINR(product.selling_price)}.`,
+          {
+            product_id: product.product_id,
+            new_value: formatINR(product.selling_price),
+          }
+        ),
         ...prev.auditLog,
       ],
     }));
@@ -192,14 +206,14 @@ export default function App() {
         ...prev,
         products: prev.products.filter((p) => p.product_id !== productId),
         auditLog: [
-          makeAudit('product_delete', `Deleted ${old?.product_name || productId}.`, {
+          makeAudit('product_delete', `Removed ${old?.product_name || productId}.`, {
             product_id: productId,
           }),
           ...prev.auditLog,
         ],
       };
     });
-    pushToast('Product removed from catalog.', 'info');
+    pushToast('Product removed from your list.', 'info');
   };
 
   const handleImportProducts = (imported: Product[], mode: 'replace' | 'merge') => {
@@ -218,6 +232,7 @@ export default function App() {
         ...prev,
         products: nextProducts,
         hasUserUploadedData: true,
+        hasCompletedOnboarding: true,
         importFinishedAt: finishTs,
         firstInsightAt: insightTs,
         auditLog: [
@@ -234,12 +249,34 @@ export default function App() {
       ...prev,
       sales: mode === 'replace' ? imported : [...prev.sales, ...imported],
       hasUserUploadedData: true,
+      hasCompletedOnboarding: true,
       auditLog: [
-        makeAudit('import', `Imported ${imported.length} sales rows via CSV (${mode}).`),
+        makeAudit('import', `Imported ${imported.length} sales records via CSV (${mode}).`),
         ...prev.auditLog,
       ],
     }));
-    pushToast(`Imported ${imported.length} sales rows successfully.`);
+    pushToast(`Imported ${imported.length} sales records successfully.`);
+  };
+
+  const handleImportCompetitors = (
+    imported: CompetitorListing[],
+    mode: 'replace' | 'merge'
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      competitorListings:
+        mode === 'replace' ? imported : [...imported, ...prev.competitorListings],
+      hasUserUploadedData: true,
+      hasCompletedOnboarding: true,
+      auditLog: [
+        makeAudit(
+          'import',
+          `Imported ${imported.length} market price listings via CSV (${mode}).`
+        ),
+        ...prev.auditLog,
+      ],
+    }));
+    pushToast(`Imported ${imported.length} market prices and updated comparisons.`);
   };
 
   const handleMatchDecision = (
@@ -267,7 +304,7 @@ export default function App() {
         auditLog: [
           makeAudit(
             'match_decision',
-            `${decision === 'confirmed' ? 'Confirmed' : 'Rejected'} competitor match ${listingId} for ${productId}.`,
+            `${decision === 'confirmed' ? 'Confirmed' : 'Rejected'} market match ${listingId} for ${productId}.`,
             { product_id: productId }
           ),
           ...prev.auditLog,
@@ -276,8 +313,8 @@ export default function App() {
     });
     pushToast(
       decision === 'confirmed'
-        ? 'Match confirmed and added to usable market set.'
-        : 'Match rejected and excluded from market set.'
+        ? 'Match confirmed and included in market comparison.'
+        : 'Match excluded from market comparison.'
     );
   };
 
@@ -308,15 +345,15 @@ export default function App() {
             [key]: data.result,
           },
         }));
-        pushToast(`Gemini Assist: ${data.result.reason}`);
+        pushToast(`Match helper: ${data.result.reason}`);
       } else {
         pushToast(
-          data.error || 'Gemini Assist unavailable. Manual confirmation remains active.',
+          data.error || 'AI match helper unavailable. You can still confirm or reject manually.',
           'warning'
         );
       }
     } catch {
-      pushToast('Gemini Assist unavailable. Manual confirmation remains active.', 'warning');
+      pushToast('AI match helper unavailable. You can still confirm or reject manually.', 'warning');
     } finally {
       setGeminiLoadingKey(null);
     }
@@ -328,7 +365,7 @@ export default function App() {
 
     const guardrail = checkGuardrail(finalPrice, analysis.minAllowedPrice);
     if (!guardrail.valid) {
-      pushToast(guardrail.reasonEn || 'Blocked by margin guardrail.', 'error');
+      pushToast(guardrail.reasonEn || 'Blocked by your minimum profit safety floor.', 'error');
       return;
     }
 
@@ -356,7 +393,7 @@ export default function App() {
       auditLog: [
         makeAudit(
           'accept',
-          `Accepted price change for ${analysis.product.product_name}: ${formatINR(oldPrice)} → ${formatINR(finalPrice)}.`,
+          `Updated ${analysis.product.product_name}: ${formatINR(oldPrice)} → ${formatINR(finalPrice)}.`,
           {
             product_id: productId,
             old_value: formatINR(oldPrice),
@@ -383,7 +420,7 @@ export default function App() {
       new_price: analysis.product.selling_price,
       recommended_price: analysis.recommendation.recommendedPrice,
       status_at_decision: analysis.recommendation.status,
-      reason: 'Owner rejected recommendation',
+      reason: 'Owner chose to keep current price',
       timestamp: new Date().toISOString(),
       avg_daily_units_before_14d: analysis.avgDailyUnits30d,
     };
@@ -392,7 +429,7 @@ export default function App() {
       ...prev,
       recommendationDecisions: [record, ...prev.recommendationDecisions],
       auditLog: [
-        makeAudit('reject', `Rejected price recommendation for ${analysis.product.product_name}.`, {
+        makeAudit('reject', `Kept current price for ${analysis.product.product_name}.`, {
           product_id: productId,
           old_value: formatINR(analysis.product.selling_price),
           new_value: formatINR(analysis.product.selling_price),
@@ -401,7 +438,7 @@ export default function App() {
       ],
     }));
 
-    pushToast(`Rejected recommendation for ${analysis.product.product_name}.`, 'info');
+    pushToast(`Kept current price for ${analysis.product.product_name}.`, 'info');
   };
 
   const handleUndoDecision = (decisionId: string) => {
@@ -410,11 +447,10 @@ export default function App() {
 
     const analysis = analyses.find((a) => a.product.product_id === target.product_id);
     if (target.action === 'accepted' && analysis) {
-      // Build rule (N12): Undo still obeys the guardrail!
       const guardrail = checkGuardrail(target.old_price, analysis.minAllowedPrice);
       if (!guardrail.valid) {
         pushToast(
-          `Cannot undo to ${formatINR(target.old_price)}: it breaks your current guardrail minimum (${formatINR(analysis.minAllowedPrice, 2)}).`,
+          `Cannot undo to ${formatINR(target.old_price)}: it is below your current minimum safe price (${formatINR(analysis.minAllowedPrice, 2)}).`,
           'error'
         );
         return;
@@ -452,7 +488,7 @@ export default function App() {
       auditLog: [
         makeAudit(
           'undo',
-          `Undid ${target.action} for ${target.product_name}: restored ${formatINR(target.old_price)}.`,
+          `Undid change for ${target.product_name}: restored ${formatINR(target.old_price)}.`,
           {
             product_id: target.product_id,
             old_value: formatINR(target.new_price),
@@ -496,12 +532,12 @@ export default function App() {
       auditLog: [
         makeAudit(
           'settings_change',
-          `Updated pricing rules (Min Margin ${next.minimumMarginPct}%, Target ${next.targetMarginPct}%, Band ±${next.marketBandPct}%, Ending ${next.priceEndingStyle}).`
+          `Updated settings (Min Margin ${next.minimumMarginPct}%, Target ${next.targetMarginPct}%).`
         ),
         ...prev.auditLog,
       ],
     }));
-    pushToast('Settings saved and all recommendations recalculated.');
+    pushToast('Settings saved and all price advice updated.');
   };
 
   const handleAddEventReminder = (event: Omit<EventReminder, 'id'>) => {
@@ -510,7 +546,7 @@ export default function App() {
       ...prev,
       eventReminders: [...prev.eventReminders, newEv],
     }));
-    pushToast(`Added event reminder: ${event.name}.`);
+    pushToast(`Added reminder: ${event.name}.`);
   };
 
   const handleDeleteEventReminder = (id: string) => {
@@ -518,14 +554,39 @@ export default function App() {
       ...prev,
       eventReminders: prev.eventReminders.filter((e) => e.id !== id),
     }));
-    pushToast('Removed event reminder.', 'info');
+    pushToast('Removed reminder.', 'info');
   };
+
+  // First-time Welcome Experience
+  if (!state.hasCompletedOnboarding) {
+    return (
+      <>
+        <WelcomePage
+          language={state.settings.language}
+          onToggleLanguage={handleToggleLanguage}
+          onAnalyseMyPrices={handleAnalyseFromWelcome}
+          onUploadBusinessData={handleUploadFromWelcome}
+          onExploreDemoStore={handleExploreDemoFromWelcome}
+        />
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
 
   return (
     <>
       <AppShell
         activePage={activePage}
-        onNavigate={setActivePage}
+        onNavigate={(page) => {
+          if (page === 'advice') {
+            setAdviceFilterTab('all');
+            setHighlightedRecProductId(null);
+          }
+          setActivePage(page);
+        }}
         settings={state.settings}
         summary={summary}
         searchQuery={globalSearch}
@@ -533,7 +594,6 @@ export default function App() {
         onRefreshAnalysis={handleRefreshAnalysis}
         onToggleLanguage={handleToggleLanguage}
         onOpenAssistant={() => setAssistantOpen(true)}
-        demoSteps={demoSteps}
         isRefreshing={isRefreshing}
       >
         <AnimatePresence mode="wait">
@@ -544,20 +604,19 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
           >
-            {activePage === 'overview' && (
-              <OverviewPage
+            {activePage === 'home' && (
+              <HomePage
                 analyses={analyses}
                 summary={summary}
                 settings={state.settings}
-                eventReminders={state.eventReminders}
-                isLoading={isRefreshing}
                 onNavigate={setActivePage}
-                onQuickAccept={(productId) => {
-                  setHighlightedRecProductId(productId);
-                  setActivePage('recommendations');
+                onReviewProductAdvice={(productId, filterTab) => {
+                  setHighlightedRecProductId(productId || null);
+                  setAdviceFilterTab(filterTab || 'all');
+                  setActivePage('advice');
                 }}
+                onKeepProductPrice={(productId) => handleRejectRecommendation(productId)}
                 onLoadDemo={handleLoadDemo}
-                onOpenImport={() => setImportOpen(true)}
               />
             )}
 
@@ -570,11 +629,56 @@ export default function App() {
                 onAddProduct={handleAddProduct}
                 onUpdateProduct={handleUpdateProduct}
                 onDeleteProduct={handleDeleteProduct}
-                onOpenImport={() => setImportOpen(true)}
+                onOpenImport={() => setActivePage('upload')}
                 onOpenSimulator={(productId) => {
                   setSimulatorProductId(productId);
                   setActivePage('simulator');
                 }}
+                onLoadDemo={handleLoadDemo}
+              />
+            )}
+
+            {activePage === 'advice' && (
+              <RecommendationsPage
+                analyses={analyses}
+                summary={summary}
+                decisions={state.recommendationDecisions}
+                sales={state.sales}
+                settings={state.settings}
+                highlightedProductId={highlightedRecProductId}
+                initialFilterTab={adviceFilterTab}
+                onAcceptRecommendation={handleAcceptRecommendation}
+                onRejectRecommendation={handleRejectRecommendation}
+                onUndoDecision={handleUndoDecision}
+                onOpenSimulator={(productId) => {
+                  setSimulatorProductId(productId);
+                  setActivePage('simulator');
+                }}
+                onLoadDemo={handleLoadDemo}
+              />
+            )}
+
+            {activePage === 'upload' && (
+              <UploadPage
+                language={state.settings.language}
+                existingProductIds={state.products.map((p) => p.product_id)}
+                onImportProducts={handleImportProducts}
+                onImportSales={handleImportSales}
+                onImportCompetitors={handleImportCompetitors}
+                onExploreDemo={handleLoadDemo}
+                onGoToAdvice={() => {
+                  setAdviceFilterTab('all');
+                  setActivePage('advice');
+                }}
+              />
+            )}
+
+            {activePage === 'simulator' && (
+              <SimulatorPage
+                analyses={analyses}
+                settings={state.settings}
+                initialProductId={simulatorProductId}
+                onApplySimulatedPrice={handleAcceptRecommendation}
                 onLoadDemo={handleLoadDemo}
               />
             )}
@@ -587,31 +691,6 @@ export default function App() {
                 onMatchDecision={handleMatchDecision}
                 onRunGeminiAssist={handleRunGeminiAssist}
                 geminiLoadingKey={geminiLoadingKey}
-                onLoadDemo={handleLoadDemo}
-              />
-            )}
-
-            {activePage === 'recommendations' && (
-              <RecommendationsPage
-                analyses={analyses}
-                summary={summary}
-                decisions={state.recommendationDecisions}
-                sales={state.sales}
-                settings={state.settings}
-                highlightedProductId={highlightedRecProductId}
-                onAcceptRecommendation={handleAcceptRecommendation}
-                onRejectRecommendation={handleRejectRecommendation}
-                onUndoDecision={handleUndoDecision}
-                onLoadDemo={handleLoadDemo}
-              />
-            )}
-
-            {activePage === 'simulator' && (
-              <SimulatorPage
-                analyses={analyses}
-                settings={state.settings}
-                initialProductId={simulatorProductId}
-                onApplySimulatedPrice={handleAcceptRecommendation}
                 onLoadDemo={handleLoadDemo}
               />
             )}
@@ -648,19 +727,14 @@ export default function App() {
                 onDeleteEventReminder={handleDeleteEventReminder}
                 onLoadDemo={handleLoadDemo}
                 onResetDemo={handleResetDemo}
+                onShowWelcome={() =>
+                  setState((prev) => ({ ...prev, hasCompletedOnboarding: false }))
+                }
               />
             )}
           </motion.div>
         </AnimatePresence>
       </AppShell>
-
-      <CsvImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        existingProductIds={state.products.map((p) => p.product_id)}
-        onImportProducts={handleImportProducts}
-        onImportSales={handleImportSales}
-      />
 
       <AskAssistantDrawer
         open={assistantOpen}

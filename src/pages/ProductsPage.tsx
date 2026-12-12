@@ -46,13 +46,13 @@ interface ProductsPageProps {
   onLoadDemo: () => void;
 }
 
-type SortKey = 'name' | 'price_desc' | 'price_asc' | 'margin_asc' | 'margin_desc' | 'stock_desc' | 'health_asc';
+type SortKey = 'attention' | 'name' | 'margin_asc' | 'price_desc' | 'price_asc' | 'stock_desc';
 
 const EMPTY_FORM: Product = {
   product_id: '',
   product_name: '',
   category: 'Honey & Sweeteners',
-  brand: 'GreenLeaf Organics',
+  brand: 'My Store',
   cost_price: 200,
   selling_price: 300,
   stock_quantity: 100,
@@ -75,7 +75,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 }) => {
   const lang = settings.language;
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [sortBy, setSortBy] = useState<SortKey>('health_asc');
+  const [sortBy, setSortBy] = useState<SortKey>('attention');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [detailId, setDetailId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -94,28 +94,38 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
     const list = analyses.filter((a) => {
       if (selectedCategory !== 'All' && a.product.category !== selectedCategory) return false;
       if (!q) return true;
+      const simpleStatus =
+        a.recommendation.status === 'OVERPRICED'
+          ? 'too high overpriced'
+          : a.recommendation.status === 'UNDERPRICED'
+          ? 'too low underpriced'
+          : 'good price competitive';
       return (
         a.product.product_name.toLowerCase().includes(q) ||
         a.product.product_id.toLowerCase().includes(q) ||
         a.product.category.toLowerCase().includes(q) ||
-        a.recommendation.status.toLowerCase().includes(q)
+        simpleStatus.includes(q)
       );
     });
 
+    const statusOrder = (s: string) =>
+      s === 'OVERPRICED' ? 0 : s === 'UNDERPRICED' ? 1 : 2;
+
     return [...list].sort((a, b) => {
       switch (sortBy) {
+        case 'attention': {
+          const diff = statusOrder(a.recommendation.status) - statusOrder(b.recommendation.status);
+          if (diff !== 0) return diff;
+          return a.product.product_name.localeCompare(b.product.product_name);
+        }
         case 'price_desc':
           return b.product.selling_price - a.product.selling_price;
         case 'price_asc':
           return a.product.selling_price - b.product.selling_price;
         case 'margin_asc':
           return a.grossMarginPct - b.grossMarginPct;
-        case 'margin_desc':
-          return b.grossMarginPct - a.grossMarginPct;
         case 'stock_desc':
           return b.product.stock_quantity - a.product.stock_quantity;
-        case 'health_asc':
-          return a.healthScore - b.healthScore;
         default:
           return a.product.product_name.localeCompare(b.product.product_name);
       }
@@ -148,15 +158,15 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const handleSaveForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.product_id.trim() || !formState.product_name.trim()) {
-      setFormError('Product ID and Name are required.');
+      setFormError('Please enter both a product code and a product name.');
       return;
     }
     if (formState.cost_price <= 0 || formState.selling_price <= 0 || formState.pack_size <= 0) {
-      setFormError('Cost price, selling price, and pack size must all be above 0.');
+      setFormError('Cost price, selling price, and pack size must all be above ₹0.');
       return;
     }
     if (!editingId && analyses.some((a) => a.product.product_id === formState.product_id.trim())) {
-      setFormError(`Product ID "${formState.product_id}" already exists.`);
+      setFormError(`Product code "${formState.product_id}" is already in your catalog.`);
       return;
     }
     if (editingId) {
@@ -185,31 +195,32 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         title={t(lang, 'No products yet', 'अभी कोई उत्पाद नहीं है')}
         description={t(
           lang,
-          'Add your first product, import a CSV catalog, or load the GreenLeaf Organics 40-product demo.',
-          'अपना पहला उत्पाद जोड़ें, CSV इम्पोर्ट करें या GreenLeaf Organics डेमो लोड करें।'
+          'Upload a CSV of your products, add one manually, or explore the GreenLeaf Organics demo store.',
+          'अपने उत्पादों की CSV फ़ाइल अपलोड करें, नया उत्पाद जोड़ें या GreenLeaf Organics डेमो स्टोर देखें।'
         )}
-        actionLabel={t(lang, 'Load GreenLeaf Demo Data', 'GreenLeaf डेमो डेटा लोड करें')}
-        onAction={onLoadDemo}
-        secondaryLabel={t(lang, 'Import CSV', 'CSV इम्पोर्ट करें')}
-        onSecondary={onOpenImport}
+        actionLabel={t(lang, 'Upload Products CSV', 'CSV अपलोड करें')}
+        onAction={onOpenImport}
+        secondaryLabel={t(lang, 'Explore Demo Store', 'डेमो स्टोर देखें')}
+        onSecondary={onLoadDemo}
       />
     );
   }
 
   return (
-    <div className="space-y-5">
-      {/* Toolbar */}
+    <div className="space-y-6">
+      {/* Calm Header & Controls */}
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold text-dark-forest">
-              {t(lang, 'My Products', 'मेरे उत्पाद')} ({filtered.length})
-            </h2>
-            <p className="text-xs text-dark-forest/60">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-dark-forest">
+              {t(lang, 'My Products', 'मेरे उत्पाद')}{' '}
+              <span className="text-dark-forest/45 font-bold text-base">({filtered.length})</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-dark-forest/60 mt-0.5">
               {t(
                 lang,
-                'Click any product row to view sales trend, market position, and margin details.',
-                'बिक्री रुझान, बाज़ार स्थिति और मार्जिन विवरण देखने के लिए किसी भी उत्पाद पर क्लिक करें।'
+                'Tap any product to see its market comparison, sales history, or test a new price.',
+                'बाज़ार तुलना, बिक्री इतिहास देखने या नई कीमत आज़माने के लिए किसी भी उत्पाद पर क्लिक करें।'
               )}
             </p>
           </div>
@@ -220,7 +231,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               leftIcon={<Upload className="w-3.5 h-3.5" />}
               onClick={onOpenImport}
             >
-              {t(lang, 'Import CSV', 'CSV इम्पोर्ट')}
+              {t(lang, 'Upload CSV', 'CSV अपलोड')}
             </Button>
             <Button
               variant="primary"
@@ -233,7 +244,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
         </div>
 
-        {/* Search, Sort & View Controls */}
+        {/* Search + Simple Sort + View Switch */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-dark-forest/45 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -241,8 +252,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               type="search"
               value={globalSearch}
               onChange={(e) => onGlobalSearchChange(e.target.value)}
-              placeholder={t(lang, 'Filter by name, ID, category, or status...', 'नाम, आईडी, श्रेणी या स्थिति से खोजें...')}
-              className="w-full pl-10 pr-4 py-2 rounded-full bg-cream border border-deep-teal/12 text-xs font-medium text-dark-forest focus:outline-none focus:ring-2 focus:ring-deep-teal"
+              placeholder={t(lang, 'Search by product name or status (Too High, Too Low)...', 'उत्पाद के नाम या स्थिति से खोजें...')}
+              className="w-full pl-10 pr-4 py-2.5 rounded-full bg-cream border border-deep-teal/12 text-xs sm:text-sm font-medium text-dark-forest focus:outline-none focus:ring-2 focus:ring-deep-teal"
             />
           </div>
 
@@ -250,22 +261,21 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             aria-label="Sort products"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
-            className="rounded-full bg-cream border border-deep-teal/12 px-4 py-2 text-xs font-semibold text-dark-forest focus:outline-none focus:ring-2 focus:ring-deep-teal"
+            className="rounded-full bg-cream border border-deep-teal/12 px-4 py-2.5 text-xs font-semibold text-dark-forest focus:outline-none focus:ring-2 focus:ring-deep-teal"
           >
-            <option value="health_asc">Sort: Price Health (Lowest first)</option>
-            <option value="margin_asc">Sort: Margin % (Lowest first)</option>
-            <option value="margin_desc">Sort: Margin % (Highest first)</option>
-            <option value="price_desc">Sort: Selling Price (High → Low)</option>
-            <option value="price_asc">Sort: Selling Price (Low → High)</option>
-            <option value="stock_desc">Sort: Stock (High → Low)</option>
+            <option value="attention">Sort: Needs attention first</option>
             <option value="name">Sort: Name (A → Z)</option>
+            <option value="margin_asc">Sort: Lowest profit margin</option>
+            <option value="price_desc">Sort: Highest selling price</option>
+            <option value="price_asc">Sort: Lowest selling price</option>
+            <option value="stock_desc">Sort: Highest stock</option>
           </select>
 
           <div className="hidden md:inline-flex items-center p-1 rounded-full bg-light-grey">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              aria-label="Table view"
+              aria-label="List view"
               className={`p-1.5 rounded-full cursor-pointer ${
                 viewMode === 'table' ? 'bg-deep-teal text-white' : 'text-dark-forest/65'
               }`}
@@ -275,7 +285,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              aria-label="Grid view"
+              aria-label="Card view"
               className={`p-1.5 rounded-full cursor-pointer ${
                 viewMode === 'grid' ? 'bg-deep-teal text-white' : 'text-dark-forest/65'
               }`}
@@ -299,12 +309,12 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         </div>
       </Card>
 
-      {/* Product Table (desktop when table mode) or Cards (mobile / grid mode) */}
+      {/* Clean List / Cards showing ONLY essential 7 fields */}
       {filtered.length === 0 ? (
         <EmptyState
           title="No matching products"
-          description="Try clearing your search filter or selecting 'All' categories."
-          actionLabel="Clear Filters"
+          description="Try clearing your search or choosing 'All' categories."
+          actionLabel="Show All Products"
           onAction={() => {
             onGlobalSearchChange('');
             setSelectedCategory('All');
@@ -312,21 +322,19 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         />
       ) : (
         <>
-          {/* Desktop Table View */}
           {viewMode === 'table' && (
             <Card className="hidden md:block p-0 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-cream/80 text-[11px] font-bold text-dark-forest/65 border-b border-light-grey">
+                    <tr className="bg-cream/85 text-xs font-bold text-dark-forest/65 border-b border-light-grey">
                       <th className="py-3.5 px-5">Product</th>
-                      <th className="py-3.5 px-3 text-right">Cost</th>
-                      <th className="py-3.5 px-3 text-right">Price</th>
-                      <th className="py-3.5 px-3 text-right">Profit/Unit</th>
-                      <th className="py-3.5 px-3 text-right">Margin</th>
-                      <th className="py-3.5 px-3 text-right">Stock / 30d</th>
-                      <th className="py-3.5 px-3">Status</th>
-                      <th className="py-3.5 px-5 text-right">Actions</th>
+                      <th className="py-3.5 px-4 text-right">Selling Price</th>
+                      <th className="py-3.5 px-4 text-right">Cost Price</th>
+                      <th className="py-3.5 px-4 text-right">Gross Margin</th>
+                      <th className="py-3.5 px-4 text-right">Stock</th>
+                      <th className="py-3.5 px-4">Price Status</th>
+                      <th className="py-3.5 px-5 text-right">Edit</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-light-grey text-sm">
@@ -334,10 +342,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                       <tr
                         key={a.product.product_id}
                         onClick={() => setDetailId(a.product.product_id)}
-                        className="hover:bg-cream/60 cursor-pointer transition-colors"
+                        className="hover:bg-cream/65 cursor-pointer transition-colors"
                       >
-                        <td className="py-3 px-5">
-                          <div className="flex items-center gap-3 min-w-[210px]">
+                        <td className="py-3.5 px-5">
+                          <div className="flex items-center gap-3 min-w-[220px]">
                             <ProductTile
                               name={a.product.product_name}
                               category={a.product.category}
@@ -348,26 +356,18 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                                 {a.product.product_name}
                               </div>
                               <div className="text-xs text-dark-forest/55">
-                                {a.product.product_id} · {a.product.category} · {a.product.pack_size}{' '}
-                                {a.product.pack_unit}
+                                {a.product.category}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-dark-forest/75">
-                          {formatINR(a.product.cost_price)}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs font-bold tabular-nums text-dark-forest">
+                        <td className="py-3.5 px-4 text-right font-bold tabular-nums text-dark-forest">
                           {formatINR(a.product.selling_price)}
                         </td>
-                        <td
-                          className={`py-3 px-3 text-right font-mono text-xs font-bold tabular-nums ${
-                            a.grossProfitPerUnit < 0 ? 'text-danger' : 'text-dark-forest'
-                          }`}
-                        >
-                          {formatINR(a.grossProfitPerUnit)}
+                        <td className="py-3.5 px-4 text-right tabular-nums text-dark-forest/75">
+                          {formatINR(a.product.cost_price)}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono text-xs font-bold tabular-nums">
+                        <td className="py-3.5 px-4 text-right font-bold tabular-nums">
                           <span
                             className={
                               a.grossMarginPct < settings.minimumMarginPct
@@ -380,20 +380,17 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                             {formatPct(a.grossMarginPct)}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-right text-xs tabular-nums text-dark-forest/75">
-                          <div>{formatIndianNumber(a.product.stock_quantity)} stk</div>
-                          <div className="text-[11px] text-dark-forest/50">
-                            {formatIndianNumber(a.product.units_sold)} sold
-                          </div>
+                        <td className="py-3.5 px-4 text-right tabular-nums text-dark-forest/80">
+                          {formatIndianNumber(a.product.stock_quantity)}
                         </td>
-                        <td className="py-3 px-3">
+                        <td className="py-3.5 px-4">
                           <StatusBadge
                             status={a.recommendation.status}
                             subStatus={a.recommendation.subStatus}
                           />
                         </td>
                         <td
-                          className="py-3 px-5 text-right"
+                          className="py-3.5 px-5 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center gap-1">
@@ -401,7 +398,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                               type="button"
                               onClick={() => openEditDrawer(a.product)}
                               aria-label={`Edit ${a.product.product_name}`}
-                              className="p-2 rounded-full hover:bg-light-grey text-dark-forest/70 hover:text-deep-teal cursor-pointer"
+                              className="p-2 rounded-full hover:bg-light-grey text-dark-forest/65 hover:text-deep-teal cursor-pointer"
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
@@ -409,7 +406,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                               type="button"
                               onClick={() => setDeleteTarget(a.product)}
                               aria-label={`Delete ${a.product.product_name}`}
-                              className="p-2 rounded-full hover:bg-danger/10 text-dark-forest/70 hover:text-danger cursor-pointer"
+                              className="p-2 rounded-full hover:bg-danger/10 text-dark-forest/65 hover:text-danger cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -423,65 +420,73 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </Card>
           )}
 
-          {/* Grid Cards (always visible on mobile, and on desktop when grid mode is selected) */}
+          {/* Clean Cards (Mobile + Grid Mode) */}
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 ${
               viewMode === 'table' ? 'md:hidden' : ''
             }`}
           >
             {filtered.map((a) => (
-              <Card key={a.product.product_id} hoverable className="flex flex-col justify-between gap-4">
+              <Card
+                key={a.product.product_id}
+                hoverable
+                className="flex flex-col justify-between gap-4"
+              >
                 <div
                   onClick={() => setDetailId(a.product.product_id)}
-                  className="cursor-pointer space-y-3"
+                  className="cursor-pointer space-y-4"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <ProductTile name={a.product.product_name} category={a.product.category} />
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-dark-forest truncate">
-                          {a.product.product_name}
-                        </h3>
-                        <p className="text-xs text-dark-forest/55">
-                          {a.product.category} · {a.product.pack_size} {a.product.pack_unit}
-                        </p>
-                      </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ProductTile name={a.product.product_name} category={a.product.category} />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-dark-forest truncate">
+                        {a.product.product_name}
+                      </h3>
+                      <p className="text-xs text-dark-forest/55">{a.product.category}</p>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between">
+
+                  <div>
                     <StatusBadge
                       status={a.recommendation.status}
                       subStatus={a.recommendation.subStatus}
                     />
-                    <span className="text-xs font-bold text-dark-forest/65 tabular-nums">
-                      Health {a.healthScore}/100
-                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-light-grey text-xs">
+
+                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-cream text-xs">
                     <div>
-                      <span className="text-dark-forest/55 block">Cost / Price</span>
-                      <span className="font-bold text-dark-forest tabular-nums">
-                        {formatINR(a.product.cost_price)} / {formatINR(a.product.selling_price)}
-                      </span>
+                      <span className="text-dark-forest/55 block">Selling Price</span>
+                      <strong className="text-sm font-extrabold text-dark-forest tabular-nums">
+                        {formatINR(a.product.selling_price)}
+                      </strong>
                     </div>
                     <div>
-                      <span className="text-dark-forest/55 block">Profit / Margin</span>
-                      <span
-                        className={`font-bold tabular-nums ${
-                          a.grossProfitPerUnit < 0 ? 'text-danger' : 'text-emerald-brand'
+                      <span className="text-dark-forest/55 block">Cost Price</span>
+                      <strong className="text-sm font-bold text-dark-forest/80 tabular-nums">
+                        {formatINR(a.product.cost_price)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-dark-forest/55 block">Gross Margin</span>
+                      <strong
+                        className={`text-sm font-extrabold tabular-nums ${
+                          a.grossMarginPct < settings.minimumMarginPct
+                            ? 'text-danger'
+                            : 'text-emerald-brand'
                         }`}
                       >
-                        {formatINR(a.grossProfitPerUnit)} ({a.grossMarginPct}%)
-                      </span>
+                        {formatPct(a.grossMarginPct)}
+                      </strong>
                     </div>
-                    <div className="text-right">
-                      <span className="text-dark-forest/55 block">Stock / 30d</span>
-                      <span className="font-bold text-dark-forest tabular-nums">
-                        {a.product.stock_quantity} / {a.product.units_sold}
-                      </span>
+                    <div>
+                      <span className="text-dark-forest/55 block">Stock</span>
+                      <strong className="text-sm font-bold text-dark-forest tabular-nums">
+                        {formatIndianNumber(a.product.stock_quantity)}
+                      </strong>
                     </div>
                   </div>
                 </div>
+
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-light-grey">
                   <Button
                     variant="secondary"
@@ -504,14 +509,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         </>
       )}
 
-      {/* Product Detail Drawer */}
+      {/* Calm Product Details Drawer */}
       <Drawer
         open={Boolean(activeDetail)}
         onClose={() => setDetailId(null)}
         title={activeDetail?.product.product_name || ''}
         subtitle={
           activeDetail
-            ? `${activeDetail.product.product_id} · ${activeDetail.product.category} · ${activeDetail.product.pack_size} ${activeDetail.product.pack_unit}`
+            ? `${activeDetail.product.category} · Pack size ${activeDetail.product.pack_size} ${activeDetail.product.pack_unit}`
             : ''
         }
       >
@@ -532,63 +537,68 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   onOpenSimulator(id);
                 }}
               >
-                Open in Price Simulator
+                {t(lang, 'Test a Different Price', 'अलग कीमत आज़माएँ')}
               </Button>
             </div>
 
-            {/* Key Financials */}
-            <Card className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <Card className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-xs text-dark-forest/60">Cost / Selling Price</p>
-                <p className="text-base font-extrabold text-dark-forest tabular-nums mt-0.5">
-                  {formatINR(activeDetail.product.cost_price)} /{' '}
+                <p className="text-xs text-dark-forest/60">Selling Price</p>
+                <p className="text-lg font-extrabold text-dark-forest tabular-nums mt-0.5">
                   {formatINR(activeDetail.product.selling_price)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-dark-forest/60">Gross Margin (Markup info)</p>
-                <p className="text-base font-extrabold text-emerald-brand tabular-nums mt-0.5">
-                  {activeDetail.grossMarginPct}%{' '}
-                  <span className="text-xs font-medium text-dark-forest/55">
-                    (Markup {activeDetail.markupPct}%)
-                  </span>
+                <p className="text-xs text-dark-forest/60">Cost Price</p>
+                <p className="text-lg font-bold text-dark-forest/80 tabular-nums mt-0.5">
+                  {formatINR(activeDetail.product.cost_price)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-dark-forest/60">Guardrail Minimum</p>
+                <p className="text-xs text-dark-forest/60">Profit Per Pack</p>
+                <p
+                  className={`text-base font-extrabold tabular-nums mt-0.5 ${
+                    activeDetail.grossProfitPerUnit < 0 ? 'text-danger' : 'text-emerald-brand'
+                  }`}
+                >
+                  {formatINR(activeDetail.grossProfitPerUnit)} ({activeDetail.grossMarginPct}%)
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-dark-forest/60">Minimum Safe Price</p>
                 <p className="text-base font-extrabold text-deep-teal tabular-nums mt-0.5">
                   {formatINR(activeDetail.minAllowedPrice, 2)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-dark-forest/60">Your Unit Price</p>
+                <p className="text-xs text-dark-forest/60">Stock On Hand</p>
                 <p className="text-sm font-bold text-dark-forest tabular-nums mt-0.5">
-                  {formatINR(activeDetail.yourUnitPrice, 2)} {activeDetail.displayUnitLabel}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-dark-forest/60">Stock Cover</p>
-                <p className="text-sm font-bold text-dark-forest tabular-nums mt-0.5">
+                  {formatIndianNumber(activeDetail.product.stock_quantity)} packs
                   {activeDetail.daysOfStockCover !== null
-                    ? `${activeDetail.daysOfStockCover} days (${activeDetail.stockStatus})`
-                    : activeDetail.stockStatus}
+                    ? ` (~${activeDetail.daysOfStockCover} days cover)`
+                    : ''}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-dark-forest/60">Price Elasticity (E)</p>
+                <p className="text-xs text-dark-forest/60">Recent Monthly Sales</p>
                 <p className="text-sm font-bold text-dark-forest tabular-nums mt-0.5">
-                  {activeDetail.elasticity.value}{' '}
-                  <span className="text-[11px] font-medium text-dark-forest/60 block">
-                    {activeDetail.elasticity.isMeasured ? 'Measured' : 'Illustrative'}
-                  </span>
+                  {formatIndianNumber(activeDetail.product.units_sold)} packs ({activeDetail.salesTrendLabel})
                 </p>
               </div>
             </Card>
 
-            {/* Market Position */}
+            <Card>
+              <h3 className="text-sm font-bold text-dark-forest mb-1.5">Our Pricing Advice</h3>
+              <p className="text-xs sm:text-sm text-dark-forest/80 leading-relaxed">
+                {lang === 'hi'
+                  ? activeDetail.recommendation.reasonHi
+                  : activeDetail.recommendation.reasonEn}
+              </p>
+            </Card>
+
             <Card>
               <h3 className="text-sm font-bold text-dark-forest mb-2">
-                Market Position ({activeDetail.pricePosition})
+                How Your Price Compares to Similar Products
               </h3>
               {activeDetail.marketLowestUnitPrice !== null &&
               activeDetail.marketMedianUnitPrice !== null &&
@@ -602,23 +612,20 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 />
               ) : (
                 <p className="text-xs text-dark-forest/65">
-                  No fresh usable competitor matches available for this product.
+                  No recent matching market prices found for this product yet.
                 </p>
               )}
             </Card>
 
-            {/* Sales Chart */}
-            <Card>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-bold text-dark-forest">Monthly Sales History</h3>
-                <span className="text-xs font-semibold text-dark-forest/65">
-                  Trend: {activeDetail.salesTrendLabel}{' '}
-                  {activeDetail.salesTrendPct !== null &&
-                    `(${activeDetail.salesTrendPct > 0 ? '+' : ''}${activeDetail.salesTrendPct}%/mo)`}
-                </span>
-              </div>
-              {activeDetail.monthlyUnits.length > 0 ? (
-                <div className="h-44 w-full">
+            {activeDetail.monthlyUnits.length > 0 && (
+              <Card>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-sm font-bold text-dark-forest">Monthly Sales History</h3>
+                  <span className="text-xs font-semibold text-dark-forest/60">
+                    {activeDetail.salesTrendLabel}
+                  </span>
+                </div>
+                <div className="h-40 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={activeDetail.monthlyUnits}>
                       <XAxis dataKey="month" tick={{ fontSize: 11 }} />
@@ -634,19 +641,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
-              ) : (
-                <p className="text-xs text-dark-forest/60">No weekly/monthly sales records loaded.</p>
-              )}
-            </Card>
-
-            <Card>
-              <h3 className="text-sm font-bold text-dark-forest mb-1">Engine Recommendation</h3>
-              <p className="text-xs text-dark-forest/75 leading-relaxed">
-                {lang === 'hi'
-                  ? activeDetail.recommendation.reasonHi
-                  : activeDetail.recommendation.reasonEn}
-              </p>
-            </Card>
+              </Card>
+            )}
           </div>
         )}
       </Drawer>
@@ -656,12 +652,12 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
         open={formOpen}
         onClose={() => setFormOpen(false)}
         title={editingId ? 'Edit Product' : 'Add New Product'}
-        subtitle="Cost and selling price must be above ₹0. Margin guardrail is computed live."
+        subtitle="Enter your cost and selling price to calculate your profit margin automatically."
       >
         <form onSubmit={handleSaveForm} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <label className="block">
-              <span className="text-xs font-bold text-dark-forest">Product ID *</span>
+              <span className="text-xs font-bold text-dark-forest">Product Code *</span>
               <input
                 type="text"
                 required
@@ -690,16 +686,6 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               required
               value={formState.product_name}
               onChange={(e) => setFormState({ ...formState, product_name: e.target.value })}
-              className="mt-1 w-full rounded-full bg-white border border-deep-teal/15 px-4 py-2.5 text-sm"
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-xs font-bold text-dark-forest">Brand</span>
-            <input
-              type="text"
-              value={formState.brand}
-              onChange={(e) => setFormState({ ...formState, brand: e.target.value })}
               className="mt-1 w-full rounded-full bg-white border border-deep-teal/15 px-4 py-2.5 text-sm"
             />
           </label>
@@ -735,7 +721,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
           <div className="grid grid-cols-2 gap-3.5">
             <label className="block">
-              <span className="text-xs font-bold text-dark-forest">Stock Quantity *</span>
+              <span className="text-xs font-bold text-dark-forest">Stock On Hand *</span>
               <input
                 type="number"
                 min="0"
@@ -748,7 +734,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               />
             </label>
             <label className="block">
-              <span className="text-xs font-bold text-dark-forest">Units Sold (30d) *</span>
+              <span className="text-xs font-bold text-dark-forest">Monthly Sales (packs) *</span>
               <input
                 type="number"
                 min="0"
@@ -784,16 +770,15 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                 <option value="kg">kg (kilograms)</option>
                 <option value="ml">ml (millilitres)</option>
                 <option value="l">l (litres)</option>
-                <option value="pieces">pieces / bags</option>
+                <option value="pieces">pieces / packs</option>
                 <option value="dozen">dozen</option>
               </select>
             </label>
           </div>
 
-          {/* Live margin preview */}
-          <div className="p-4 rounded-2xl bg-white border border-light-grey text-xs space-y-1">
+          <div className="p-4 rounded-2xl bg-white border border-light-grey text-xs space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-dark-forest/65">Computed Gross Margin:</span>
+              <span className="text-dark-forest/65">Your Gross Margin:</span>
               <strong
                 className={`tabular-nums ${
                   liveFormMargin < settings.minimumMarginPct ? 'text-danger' : 'text-emerald-brand'
@@ -803,7 +788,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               </strong>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-dark-forest/65">Guardrail Minimum Allowed Price:</span>
+              <span className="text-dark-forest/65">Minimum Safe Price:</span>
               <strong className="tabular-nums text-deep-teal">
                 {formatINR(liveFormMinPrice, 2)}
               </strong>
@@ -811,7 +796,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             {formState.selling_price < formState.cost_price && (
               <p className="text-danger font-bold flex items-center gap-1.5 pt-1">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                Warning: Selling price is below cost price!
+                Warning: Selling price is below your cost price.
               </p>
             )}
           </div>
@@ -837,14 +822,13 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete Product?"
-        subtitle="This removes the product from your local catalog and recalculates dashboard metrics."
+        title="Remove Product?"
+        subtitle="This removes the product from your store list."
       >
         {deleteTarget && (
           <div className="space-y-4">
             <p className="text-sm text-dark-forest">
-              Are you sure you want to delete <strong>{deleteTarget.product_name}</strong> (
-              {deleteTarget.product_id})?
+              Are you sure you want to remove <strong>{deleteTarget.product_name}</strong>?
             </p>
             <div className="flex items-center justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
@@ -857,7 +841,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                   setDeleteTarget(null);
                 }}
               >
-                Delete Product
+                Remove Product
               </Button>
             </div>
           </div>
