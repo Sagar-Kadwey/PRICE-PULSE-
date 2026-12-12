@@ -1,0 +1,6 @@
+{
+  "name": "PRICE PULSE",
+  "description": "Pricing intelligence for small businesses: deterministic margin guardrails, competitor unit-price matching, what-if elasticity simulator, and plain-English/Hindi pricing recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
