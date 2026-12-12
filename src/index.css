@@ -48,6 +48,39 @@ html {
   box-shadow: var(--pp-shadow-float);
 }
 
+/* Keyboard accessibility: skip to main content link */
+.pp-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background-color: var(--pp-deep-teal);
+  color: var(--pp-white);
+  padding: 0.75rem 1.25rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--pp-shadow-float);
+}
+
+.pp-skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  outline: 3px solid var(--pp-olive);
+  outline-offset: 2px;
+}
+
+/* Clear keyboard focus rings across form inputs and controls */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--pp-deep-teal);
+  outline-offset: 2px;
+}
+
 /* Custom range slider for Price Simulator */
 input[type="range"].pp-slider {
   -webkit-appearance: none;

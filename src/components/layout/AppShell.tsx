@@ -7,6 +7,8 @@ import {
   Globe,
   Home,
   Info,
+  LogIn,
+  LogOut,
   MessageCircle,
   MoreHorizontal,
   Package,
@@ -22,6 +24,8 @@ import {
 import { DashboardSummary, Language, Settings } from '../../types/pricing';
 import { t } from '../../utils/format';
 import { IconButton } from '../ui/Primitives';
+import { AuthUser } from '../modals/AuthModal';
+import { LegalDocTab } from '../../pages/LegalPage';
 
 export type PageId =
   | 'home'
@@ -32,11 +36,13 @@ export type PageId =
   | 'simulator'
   | 'market'
   | 'reports'
-  | 'compliance';
+  | 'compliance'
+  | 'legal';
 
 interface AppShellProps {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
+  onOpenLegal: (tab: LegalDocTab) => void;
   settings: Settings;
   summary: DashboardSummary;
   searchQuery: string;
@@ -44,6 +50,9 @@ interface AppShellProps {
   onRefreshAnalysis: () => void;
   onToggleLanguage: () => void;
   onOpenAssistant: () => void;
+  authUser: AuthUser | null;
+  onOpenAuth: () => void;
+  onLogout: () => void;
   isRefreshing: boolean;
   children: React.ReactNode;
 }
@@ -57,7 +66,8 @@ export const PricePulseLogo: React.FC<{ collapsed?: boolean }> = ({ collapsed = 
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className="shrink-0"
-      aria-hidden="true"
+      role="img"
+      aria-label="PRICE PULSE logo"
     >
       <rect width="36" height="36" rx="12" fill="#102D2A" />
       <path
@@ -87,6 +97,7 @@ export const PricePulseLogo: React.FC<{ collapsed?: boolean }> = ({ collapsed = 
 export const AppShell: React.FC<AppShellProps> = ({
   activePage,
   onNavigate,
+  onOpenLegal,
   settings,
   summary,
   searchQuery,
@@ -94,12 +105,15 @@ export const AppShell: React.FC<AppShellProps> = ({
   onRefreshAnalysis,
   onToggleLanguage,
   onOpenAssistant,
+  authUser,
+  onOpenAuth,
+  onLogout,
   isRefreshing,
   children,
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [moreExpanded, setMoreExpanded] = useState(
-    ['upload', 'simulator', 'market', 'reports', 'compliance'].includes(activePage)
+    ['upload', 'simulator', 'market', 'reports', 'compliance', 'legal'].includes(activePage)
   );
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const lang: Language = settings.language;
@@ -158,12 +172,20 @@ export const AppShell: React.FC<AppShellProps> = ({
       label: t(lang, 'Data Sources', 'डेटा स्रोत'),
       icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
     },
+    {
+      id: 'legal',
+      label: t(lang, 'Legal & Privacy', 'कानूनी व गोपनीयता'),
+      icon: <Info className="w-4 h-4 shrink-0" />,
+    },
   ];
 
   const isMorePageActive = moreNav.some((m) => m.id === activePage);
 
   return (
     <div className="min-h-screen bg-deep-teal flex flex-col md:flex-row">
+      <a href="#main-content" className="pp-skip-link">
+        {t(lang, 'Skip to main content', 'मुख्य सामग्री पर जाएं')}
+      </a>
       {/* Clean 4-item Desktop Sidebar + Optional More Group */}
       <aside
         className={`hidden md:flex flex-col justify-between bg-deep-teal text-white shrink-0 transition-all duration-200 py-5 px-3.5 ${
@@ -231,6 +253,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div className="mt-6 pt-5 border-t border-white/10">
             <button
               type="button"
+              aria-expanded={moreExpanded}
               onClick={() => {
                 if (sidebarCollapsed) {
                   setSidebarCollapsed(false);
@@ -242,7 +265,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                 isMorePageActive && !moreExpanded
                   ? 'bg-white/15 text-white'
-                  : 'text-white/65 hover:text-white hover:bg-white/8'
+                  : 'text-white/75 hover:text-white hover:bg-white/10'
               } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
             >
               <span className="flex items-center gap-2.5">
@@ -338,6 +361,40 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             {/* Minimal Right Actions */}
             <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
+              {authUser ? (
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-dark-forest text-xs font-bold text-white/95"
+                    title={`${authUser.name} (${authUser.email})`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-olive" />
+                    <span className="max-w-[110px] truncate">{authUser.name}</span>
+                    <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-white/15 text-olive">
+                      {authUser.role === 'admin' ? 'Owner' : 'Member'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    aria-label="Sign out"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/12 hover:bg-white/20 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t(lang, 'Sign Out', 'लॉग आउट')}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  aria-label="Sign in to account"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/14 hover:bg-white/24 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-olive" />
+                  <span>{t(lang, 'Sign In', 'साइन इन')}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onToggleLanguage}
@@ -356,7 +413,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         {/* Warm Cream Rounded Workspace */}
-        <main className="flex-1 bg-cream md:rounded-tl-[32px] px-4 sm:px-6 lg:px-10 pt-6 pb-28 md:pb-10 flex flex-col gap-6 min-w-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 bg-cream md:rounded-tl-[32px] px-4 sm:px-6 lg:px-10 pt-6 pb-28 md:pb-10 flex flex-col gap-6 min-w-0 focus:outline-none"
+        >
           {/* Subtle Demo Notice (only when using synthetic demo data) */}
           {summary.isDemoDataMode && summary.totalProducts > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-deep-teal/7 text-deep-teal text-xs font-semibold">
@@ -383,8 +444,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           {/* Page Content */}
           <div className="flex-1 min-w-0 max-w-6xl w-full mx-auto">{children}</div>
 
-          {/* Calm Footer Note */}
-          <footer className="mt-8 pt-4 border-t border-deep-teal/10 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-dark-forest/55">
+          {/* Calm Footer Note & Legal Links */}
+          <footer className="mt-8 pt-4 border-t border-deep-teal/12 max-w-6xl w-full mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-dark-forest/75">
             <span>
               {t(
                 lang,
@@ -392,7 +453,43 @@ export const AppShell: React.FC<AppShellProps> = ({
                 'यह सलाह केवल आपकी अपनी कीमतों के लिए है। Price Pulse व्यवसायों को कीमतों का समन्वय करने में मदद नहीं करता।'
               )}
             </span>
-            <span>{settings.businessName}</span>
+            <nav aria-label="Legal and compliance links" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('terms')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Terms
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('cookies')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Cookies
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('refunds')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Refunds
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('business')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Business Details
+              </button>
+            </nav>
           </footer>
         </main>
       </div>

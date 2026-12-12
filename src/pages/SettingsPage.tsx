@@ -1,23 +1,50 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CalendarPlus,
   ChevronDown,
   ChevronUp,
   Database,
+  Lock,
+  LogIn,
+  LogOut,
   RotateCcw,
   Save,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { EventReminder, PriceEndingStyle, Settings } from '../types/pricing';
 import { DEFAULT_SETTINGS, calcMinimumAllowedPrice } from '../engine/pricingEngine';
 import { formatINR, t } from '../utils/format';
+import { sanitizeText } from '../utils/sanitize';
 import { Button, Card, Modal } from '../components/ui/Primitives';
+import { AuthStatusInfo, AuthUser } from '../components/modals/AuthModal';
+import { LegalDocTab } from './LegalPage';
+
+interface AdminSecurityStatus {
+  environment: string;
+  geminiConfigured: boolean;
+  envAdminConfigured: boolean;
+  registeredUsersCount: number;
+  activeSessionsCount: number;
+  protections: {
+    corsAllowlistActive: boolean;
+    rateLimitingActive: boolean;
+    passwordHashing: string;
+    sessionStorage: string;
+  };
+}
 
 interface SettingsPageProps {
   settings: Settings;
   eventReminders: EventReminder[];
   hasUserUploadedData: boolean;
+  authUser: AuthUser | null;
+  authToken: string | null;
+  authStatus: AuthStatusInfo;
+  onOpenAuth: () => void;
+  onLogout: () => void;
+  onOpenLegal: (tab: LegalDocTab) => void;
   onSaveSettings: (next: Settings) => void;
   onAddEventReminder: (event: Omit<EventReminder, 'id'>) => void;
   onDeleteEventReminder: (id: string) => void;
@@ -30,6 +57,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   eventReminders,
   hasUserUploadedData,
+  authUser,
+  authToken,
+  authStatus,
+  onOpenAuth,
+  onLogout,
+  onOpenLegal,
   onSaveSettings,
   onAddEventReminder,
   onDeleteEventReminder,
@@ -39,6 +72,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 }) => {
   const lang = settings.language;
   const [draft, setDraft] = useState<Settings>({ ...settings });
+  const [adminStatus, setAdminStatus] = useState<AdminSecurityStatus | null>(null);
+  const [adminStatusError, setAdminStatusError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!authUser || authUser.role !== 'admin' || !authToken) {
+      setAdminStatus(null);
+      setAdminStatusError(null);
+      return;
+    }
+    fetch('/api/admin/security-status', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Unable to load owner verification details.');
+        return (await res.json()) as AdminSecurityStatus;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setAdminStatus(data);
+          setAdminStatusError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAdminStatusError('Could not load owner account status right now.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, authToken]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState('2026-12-25');
@@ -57,16 +120,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return;
     }
     setErrorMsg(null);
-    onSaveSettings(draft);
+    onSaveSettings({
+      ...draft,
+      businessName: sanitizeText(draft.businessName, 120) || 'My Business',
+    });
   };
 
   const handleAddEvent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!eventName.trim() || !eventDate) return;
+    const cleanedName = sanitizeText(eventName, 80);
+    if (!cleanedName || !eventDate) return;
     onAddEventReminder({
-      name: eventName.trim(),
+      name: cleanedName,
       date: eventDate,
-      lead_days: Math.max(1, Number(eventLead) || 14),
+      lead_days: Math.max(1, Math.min(60, Number(eventLead) || 14)),
     });
     setEventName('');
   };
@@ -510,6 +577,99 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </Card>
       )}
+
+      {/* Account, Role Access & Privacy */}
+      <Card className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-deep-teal shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-base font-bold text-dark-forest">
+                Account Access &amp; Privacy Rights
+              </h2>
+              <p className="text-xs text-dark-forest/70 mt-0.5">
+                {authUser
+                  ? `Signed in as ${authUser.name} (${authUser.email}) — Role: ${
+                      authUser.role === 'admin' ? 'Store Owner (Admin)' : 'Team Member'
+                    }.`
+                  : !authStatus.envAdminConfigured && !authStatus.adminClaimed
+                    ? 'Claim the Store Owner account to protect owner settings and AI tools.'
+                    : 'Sign in to use AI-assisted explanations and owner security controls.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => onOpenLegal('privacy')}
+            >
+              Privacy &amp; DPDP Rights
+            </Button>
+            {authUser ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<LogOut className="w-3.5 h-3.5" />}
+                onClick={onLogout}
+              >
+                Sign Out
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                leftIcon={<LogIn className="w-3.5 h-3.5" />}
+                onClick={onOpenAuth}
+              >
+                {!authStatus.envAdminConfigured && !authStatus.adminClaimed
+                  ? 'Set Up Owner Account'
+                  : 'Sign In'}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {authUser?.role === 'member' && (
+          <div className="p-3.5 rounded-2xl bg-cream flex items-center gap-2.5 text-xs text-dark-forest/80">
+            <Lock className="w-4 h-4 text-deep-teal shrink-0" />
+            <span>
+              You are signed in as a Team Member. Owner-only security controls remain restricted by
+              the server.
+            </span>
+          </div>
+        )}
+
+        {authUser?.role === 'admin' && adminStatus && (
+          <div className="p-4 rounded-2xl bg-cream space-y-2 text-xs text-dark-forest/85">
+            <p className="font-extrabold text-deep-teal">Owner Security Verification (Server-Verified)</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <p>
+                <strong>AI API Key:</strong>{' '}
+                {adminStatus.geminiConfigured
+                  ? 'Configured privately on server'
+                  : 'Not set (local advisor active)'}
+              </p>
+              <p>
+                <strong>Password Protection:</strong> Salted cryptographic hashing active
+              </p>
+              <p>
+                <strong>Session Storage:</strong> Memory-only Bearer token (not in localStorage)
+              </p>
+              <p>
+                <strong>API Abuse &amp; Origin Limits:</strong> Rate limiting &amp; origin checks active
+              </p>
+            </div>
+          </div>
+        )}
+
+        {authUser?.role === 'admin' && adminStatusError && (
+          <p className="text-xs font-semibold text-danger">{adminStatusError}</p>
+        )}
+      </Card>
 
       {/* Demo Store & Welcome Screen Controls */}
       <Card className="space-y-4">

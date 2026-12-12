@@ -21,6 +21,7 @@ import {
 import { Product, ProductAnalysis, Settings } from '../types/pricing';
 import { calcGrossMarginPct, calcMinimumAllowedPrice } from '../engine/pricingEngine';
 import { formatINR, formatIndianNumber, formatPct, t } from '../utils/format';
+import { sanitizeCode, sanitizeText } from '../utils/sanitize';
 import {
   Button,
   Card,
@@ -157,22 +158,34 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
   const handleSaveForm = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formState.product_id.trim() || !formState.product_name.trim()) {
-      setFormError('Please enter both a product code and a product name.');
+    const cleanId = sanitizeCode(editingId || formState.product_id, 40);
+    const cleanName = sanitizeText(formState.product_name, 120);
+    const cleanCategory = sanitizeText(formState.category, 60) || 'General';
+    const cleanBrand = sanitizeText(formState.brand, 60) || settings.businessName;
+
+    if (!cleanId || !cleanName) {
+      setFormError('Please enter both a valid product code and product name.');
       return;
     }
     if (formState.cost_price <= 0 || formState.selling_price <= 0 || formState.pack_size <= 0) {
       setFormError('Cost price, selling price, and pack size must all be above ₹0.');
       return;
     }
-    if (!editingId && analyses.some((a) => a.product.product_id === formState.product_id.trim())) {
-      setFormError(`Product code "${formState.product_id}" is already in your catalog.`);
+    if (!editingId && analyses.some((a) => a.product.product_id === cleanId)) {
+      setFormError(`Product code "${cleanId}" is already in your catalog.`);
       return;
     }
+    const cleanProduct: Product = {
+      ...formState,
+      product_id: cleanId,
+      product_name: cleanName,
+      category: cleanCategory,
+      brand: cleanBrand,
+    };
     if (editingId) {
-      onUpdateProduct({ ...formState, product_id: editingId });
+      onUpdateProduct(cleanProduct);
     } else {
-      onAddProduct({ ...formState, product_id: formState.product_id.trim() });
+      onAddProduct(cleanProduct);
     }
     setFormOpen(false);
   };

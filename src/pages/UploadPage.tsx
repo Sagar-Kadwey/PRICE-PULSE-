@@ -13,6 +13,7 @@ import {
 import { CompetitorListing, Language, Product, SaleRecord } from '../types/pricing';
 import { parseMultipackString } from '../engine/pricingEngine';
 import { downloadCSV, formatINR, t } from '../utils/format';
+import { sanitizeCode, sanitizeText } from '../utils/sanitize';
 import { Button, Card, Tabs } from '../components/ui/Primitives';
 
 interface UploadPageProps {
@@ -23,6 +24,7 @@ interface UploadPageProps {
   onImportCompetitors: (listings: CompetitorListing[], mode: 'replace' | 'merge') => void;
   onExploreDemo: () => void;
   onGoToAdvice: () => void;
+  onOpenPrivacy: () => void;
 }
 
 type UploadKind = 'products' | 'sales' | 'competitors';
@@ -275,6 +277,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   onImportCompetitors,
   onExploreDemo,
   onGoToAdvice,
+  onOpenPrivacy,
 }) => {
   const [kind, setKind] = useState<UploadKind>('products');
   const [stage, setStage] = useState<'upload' | 'preview' | 'success'>('upload');
@@ -284,6 +287,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [showColumnAdjuster, setShowColumnAdjuster] = useState(false);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [uploadConsent, setUploadConsent] = useState(false);
   const [importedCount, setImportedCount] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -299,7 +303,12 @@ export const UploadPage: React.FC<UploadPageProps> = ({
 
   const handleFile = (file: File) => {
     setFileError(null);
-    setFileName(file.name);
+    setUploadConsent(false);
+    if (file.size > 5 * 1024 * 1024) {
+      setFileError('This file is larger than 5 MB. Please upload a smaller CSV file.');
+      return;
+    }
+    setFileName(sanitizeText(file.name, 100));
     Papa.parse<Record<string, string>>(file, {
       header: true,
       skipEmptyLines: true,
@@ -342,10 +351,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
       const warnings: string[] = [];
 
       if (kind === 'products') {
-        const pname = get('product_name');
-        const pid = get('product_id') || `SKU${String(idx + 1).padStart(3, '0')}`;
-        const category = get('category') || 'General';
-        const brand = get('brand') || 'My Store';
+        const pname = sanitizeText(get('product_name'), 120);
+        const pid = sanitizeCode(get('product_id'), 40) || `SKU${String(idx + 1).padStart(3, '0')}`;
+        const category = sanitizeText(get('category'), 60) || 'General';
+        const brand = sanitizeText(get('brand'), 60) || 'My Store';
         const cost = parseNumeric(get('cost_price'));
         const price = parseNumeric(get('selling_price'));
         const stockRaw = parseNumeric(get('stock_quantity'));
@@ -432,10 +441,10 @@ export const UploadPage: React.FC<UploadPageProps> = ({
       }
 
       // Competitor listings CSV
-      const compName = get('competitor_name');
-      const title = get('listing_title');
+      const compName = sanitizeText(get('competitor_name'), 80);
+      const title = sanitizeText(get('listing_title'), 140);
       const price = parseNumeric(get('price'));
-      const sourceName = get('source_name') || 'Owner Uploaded CSV';
+      const sourceName = sanitizeText(get('source_name'), 80) || 'Owner Uploaded CSV';
       const collectionDate = get('collection_date') || todayStr;
       let packSize = parseNumeric(get('pack_size'));
       let packUnit = get('pack_unit');
@@ -814,6 +823,29 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             </div>
           </div>
 
+          {/* Explicit DPDP Act Data Minimisation & Processing Consent */}
+          <label className="flex items-start gap-2.5 p-4 rounded-2xl bg-cream text-xs text-dark-forest cursor-pointer">
+            <input
+              type="checkbox"
+              checked={uploadConsent}
+              onChange={(e) => setUploadConsent(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-deep-teal shrink-0"
+            />
+            <span className="leading-relaxed">
+              I confirm this file contains only business product/sales data (no customer personal
+              data such as phone numbers or addresses) and I consent to processing it locally on my
+              device as described in the{' '}
+              <button
+                type="button"
+                onClick={onOpenPrivacy}
+                className="underline font-bold text-deep-teal cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              .
+            </span>
+          </label>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <Button
               variant="secondary"
@@ -827,7 +859,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({
             <Button
               variant="primary"
               size="lg"
-              disabled={validRows.length === 0 || missingRequiredFields.length > 0}
+              disabled={validRows.length === 0 || missingRequiredFields.length > 0 || !uploadConsent}
               onClick={handleConfirmImport}
             >
               Confirm Import ({validRows.length} rows)

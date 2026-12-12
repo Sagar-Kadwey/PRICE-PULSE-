@@ -11,6 +11,8 @@ interface AskAssistantDrawerProps {
   analyses: ProductAnalysis[];
   summary: DashboardSummary;
   settings: Settings;
+  authToken: string | null;
+  onOpenAuth: () => void;
 }
 
 interface ChatMessage {
@@ -42,6 +44,8 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
   analyses,
   summary,
   settings,
+  authToken,
+  onOpenAuth,
 }) => {
   const lang = settings.language;
   const [input, setInput] = useState('');
@@ -100,8 +104,12 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
         minAllowedPrice: a.minAllowedPrice,
       }));
 
-    // Pre-compute exact +5% simulation so Gemini never guesses math
-    const fivePctAnswer = answerAssistantDeterministically('What if all prices rise 5%?', analyses, summary, settings);
+    const fivePctAnswer = answerAssistantDeterministically(
+      'What if all prices rise 5%?',
+      analyses,
+      summary,
+      settings
+    );
 
     return {
       businessName: settings.businessName,
@@ -132,7 +140,7 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
   };
 
   const askQuestion = async (questionText: string) => {
-    const trimmed = questionText.trim();
+    const trimmed = questionText.trim().slice(0, 400);
     if (!trimmed || isLoading) return;
 
     const userMsg: ChatMessage = {
@@ -144,10 +152,29 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
     setInput('');
     setIsLoading(true);
 
+    // If not signed in, answer immediately with the local deterministic engine (protects server AI quota)
+    if (!authToken) {
+      const fallback = answerAssistantDeterministically(trimmed, analyses, summary, settings);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: fallback,
+          sourceLabel: 'Local Pricing Engine (Sign in for AI wording)',
+        },
+      ]);
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch('/api/assistant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
         body: JSON.stringify({
           question: trimmed,
           language: lang,
@@ -173,7 +200,7 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
             id: `a-${Date.now()}`,
             role: 'assistant',
             text: fallback,
-            sourceLabel: 'Deterministic Engine Fallback',
+            sourceLabel: 'Local Pricing Engine',
           },
         ]);
       }
@@ -185,7 +212,7 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
           id: `a-${Date.now()}`,
           role: 'assistant',
           text: fallback,
-          sourceLabel: 'Deterministic Engine Fallback',
+          sourceLabel: 'Local Pricing Engine',
         },
       ]);
     } finally {
@@ -208,6 +235,22 @@ export const AskAssistantDrawer: React.FC<AskAssistantDrawerProps> = ({
       widthClass="md:max-w-md"
     >
       <div className="flex flex-col h-full justify-between gap-4">
+        {!authToken && (
+          <div className="p-3 rounded-2xl bg-deep-teal/8 flex items-center justify-between gap-2 text-xs text-deep-teal shrink-0">
+            <span>Local engine active. Sign in to unlock AI wording.</span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAuth();
+              }}
+              className="px-3 py-1 rounded-full bg-deep-teal text-white font-bold cursor-pointer shrink-0"
+            >
+              Sign In
+            </button>
+          </div>
+        )}
+
         {/* Suggested Question Chips */}
         <div className="space-y-2 shrink-0">
           <p className="text-[11px] font-bold text-dark-forest/55">

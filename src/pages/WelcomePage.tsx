@@ -13,12 +13,15 @@ import { t } from '../utils/format';
 import { PricePulseLogo } from '../components/layout/AppShell';
 import { Button } from '../components/ui/Primitives';
 
+import { LegalDocTab } from './LegalPage';
+
 interface WelcomePageProps {
   language: Language;
   onToggleLanguage: () => void;
   onAnalyseMyPrices: () => void;
   onUploadBusinessData: () => void;
   onExploreDemoStore: () => void;
+  onOpenLegal: (tab: LegalDocTab) => void;
 }
 
 export const WelcomePage: React.FC<WelcomePageProps> = ({
@@ -27,6 +30,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
   onAnalyseMyPrices,
   onUploadBusinessData,
   onExploreDemoStore,
+  onOpenLegal,
 }) => {
   const steps = [
     {
@@ -63,12 +67,16 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
 
   return (
     <div className="min-h-screen bg-deep-teal flex flex-col">
+      <a href="#main-content" className="pp-skip-link">
+        {t(language, 'Skip to main content', 'मुख्य सामग्री पर जाएं')}
+      </a>
       {/* Calm Minimal Top Header */}
       <header className="px-6 sm:px-10 py-5 flex items-center justify-between max-w-6xl w-full mx-auto">
         <PricePulseLogo />
         <button
           type="button"
           onClick={onToggleLanguage}
+          aria-label="Switch language"
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/12 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
         >
           <Globe className="w-3.5 h-3.5 text-olive" />
@@ -77,7 +85,11 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
       </header>
 
       {/* Main Welcome Canvas */}
-      <main className="flex-1 bg-cream rounded-t-[36px] px-5 sm:px-10 py-10 sm:py-14 flex items-center justify-center">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 bg-cream rounded-t-[36px] px-5 sm:px-10 py-10 sm:py-14 flex items-center justify-center focus:outline-none"
+      >
         <div className="max-w-4xl w-full mx-auto space-y-10">
           {/* Hero Centerpiece */}
           <div className="text-center space-y-5 max-w-2xl mx-auto">
@@ -177,17 +189,59 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             </div>
           </div>
 
-          {/* Trust Footer */}
-          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-dark-forest/55 text-center">
-            <ShieldCheck className="w-4 h-4 text-emerald-brand shrink-0" />
-            <span>
-              {t(
-                language,
-                'Your prices never change automatically. Every suggestion protects your minimum profit margin.',
-                'आपकी कीमतें कभी अपने आप नहीं बदलतीं। हर सुझाव आपके न्यूनतम मुनाफ़े की रक्षा करता है।'
-              )}
-            </span>
-          </div>
+          {/* Trust & Legal Footer */}
+          <footer className="space-y-3 pt-2 border-t border-deep-teal/10">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-dark-forest/75 text-center">
+              <ShieldCheck className="w-4 h-4 text-emerald-brand shrink-0" />
+              <span>
+                {t(
+                  language,
+                  'Your prices never change automatically. Every suggestion protects your minimum profit margin.',
+                  'आपकी कीमतें कभी अपने आप नहीं बदलतीं। हर सुझाव आपके न्यूनतम मुनाफ़े की रक्षा करता है।'
+                )}
+              </span>
+            </div>
+            <nav
+              aria-label="Legal and compliance links"
+              className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-dark-forest/75"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('terms')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Terms &amp; Conditions
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('cookies')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Cookie Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('refunds')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Refund Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('business')}
+                className="font-semibold hover:text-deep-teal underline underline-offset-2 cursor-pointer"
+              >
+                Business Details
+              </button>
+            </nav>
+          </footer>
         </div>
       </main>
     </div>

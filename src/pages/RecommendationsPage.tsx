@@ -94,52 +94,64 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
     return map;
   }, [decisions]);
 
-  const pendingItems = useMemo(() => {
-    return analyses
-      .filter((a) => {
-        const latest = latestDecisionByProduct.get(a.product.product_id);
-        return !latest || latest.action === 'undone';
-      })
-      .sort((a, b) => {
-        if (highlightedProductId && a.product.product_id === highlightedProductId) return -1;
-        if (highlightedProductId && b.product.product_id === highlightedProductId) return 1;
-        const prio = (s: string) =>
-          s === 'OVERPRICED' ? 0 : s === 'UNDERPRICED' ? 1 : 2;
-        const diff = prio(a.recommendation.status) - prio(b.recommendation.status);
-        if (diff !== 0) return diff;
-        return (
-          Math.abs(b.recommendation.simulated30dProfitDeltaB) -
-          Math.abs(a.recommendation.simulated30dProfitDeltaB)
-        );
-      });
+  const sortedAnalyses = useMemo(() => {
+    return [...analyses].sort((a, b) => {
+      if (highlightedProductId && a.product.product_id === highlightedProductId) return -1;
+      if (highlightedProductId && b.product.product_id === highlightedProductId) return 1;
+
+      const aDecided = latestDecisionByProduct.has(a.product.product_id) ? 1 : 0;
+      const bDecided = latestDecisionByProduct.has(b.product.product_id) ? 1 : 0;
+      if (aDecided !== bDecided) return aDecided - bDecided;
+
+      const prio = (s: string) =>
+        s === 'OVERPRICED' ? 0 : s === 'UNDERPRICED' ? 1 : 2;
+      const diff = prio(a.recommendation.status) - prio(b.recommendation.status);
+      if (diff !== 0) return diff;
+      return (
+        Math.abs(b.recommendation.simulated30dProfitDeltaB) -
+        Math.abs(a.recommendation.simulated30dProfitDeltaB)
+      );
+    });
   }, [analyses, latestDecisionByProduct, highlightedProductId]);
 
   const highItems = useMemo(
-    () => pendingItems.filter((a) => a.recommendation.status === 'OVERPRICED'),
-    [pendingItems]
+    () => sortedAnalyses.filter((a) => a.recommendation.status === 'OVERPRICED'),
+    [sortedAnalyses]
   );
   const lowItems = useMemo(
-    () => pendingItems.filter((a) => a.recommendation.status === 'UNDERPRICED'),
-    [pendingItems]
+    () => sortedAnalyses.filter((a) => a.recommendation.status === 'UNDERPRICED'),
+    [sortedAnalyses]
   );
   const goodItems = useMemo(
     () =>
-      pendingItems.filter(
+      sortedAnalyses.filter(
         (a) =>
           a.recommendation.status === 'COMPETITIVE' ||
           a.recommendation.status === 'KEEP CURRENT PRICE'
       ),
-    [pendingItems]
+    [sortedAnalyses]
   );
 
-  const visibleItems =
-    filterTab === 'high'
-      ? highItems
-      : filterTab === 'low'
-      ? lowItems
-      : filterTab === 'good'
-      ? goodItems
-      : pendingItems;
+  const visibleItems = useMemo(() => {
+    const base =
+      filterTab === 'high'
+        ? highItems
+        : filterTab === 'low'
+        ? lowItems
+        : filterTab === 'good'
+        ? goodItems
+        : sortedAnalyses;
+
+    // Always guarantee a specifically clicked product is visible at the top even if its status changed
+    if (
+      highlightedProductId &&
+      !base.some((item) => item.product.product_id === highlightedProductId)
+    ) {
+      const target = analyses.find((item) => item.product.product_id === highlightedProductId);
+      if (target) return [target, ...base];
+    }
+    return base;
+  }, [filterTab, highItems, lowItems, goodItems, sortedAnalyses, highlightedProductId, analyses]);
 
   const hasTrueMarginExtras =
     settings.fixedCostPerUnit > 0 || settings.feePercent > 0 || settings.taxPercent > 0;
@@ -204,7 +216,7 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
         <>
           <Tabs
             items={[
-              { id: 'all', label: t(lang, 'All Advice', 'सभी सुझाव'), count: pendingItems.length },
+              { id: 'all', label: t(lang, 'All Advice', 'सभी सुझाव'), count: sortedAnalyses.length },
               { id: 'high', label: t(lang, 'Price Too High', 'कीमत अधिक है'), count: highItems.length },
               { id: 'low', label: t(lang, 'Price Too Low', 'कीमत कम है'), count: lowItems.length },
               { id: 'good', label: t(lang, 'Good Price', 'सही कीमत'), count: goodItems.length },
@@ -215,11 +227,11 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
 
           {visibleItems.length === 0 ? (
             <EmptyState
-              title={t(lang, 'All caught up in this category!', 'इस श्रेणी में सब पूरा हो गया!')}
+              title={t(lang, 'No products in this category', 'इस श्रेणी में कोई उत्पाद नहीं है')}
               description={t(
                 lang,
-                'You have reviewed every item here. Check another category or view your Past Decisions to undo any change.',
-                'आपने यहाँ सभी उत्पादों की समीक्षा कर ली है। अन्य श्रेणी देखें या किसी बदलाव को पूर्ववत करने के लिए पिछले निर्णय देखें।'
+                'None of your products fall into this pricing group right now. Check All Advice to view every product.',
+                'अभी आपका कोई भी उत्पाद इस मूल्य समूह में नहीं है। सभी उत्पाद देखने के लिए सभी सुझाव देखें।'
               )}
               actionLabel={t(lang, 'View All Advice', 'सभी सुझाव देखें')}
               onAction={() => setFilterTab('all')}
@@ -229,6 +241,7 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
               {visibleItems.map((a) => {
                 const rec = a.recommendation;
                 const pid = a.product.product_id;
+                const latestDecision = latestDecisionByProduct.get(pid);
                 const isActionable =
                   rec.status === 'OVERPRICED' || rec.status === 'UNDERPRICED';
                 const rawManual = manualPrices[pid];
@@ -269,6 +282,18 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
                               {a.product.product_name}
                             </h2>
                             <StatusBadge status={rec.status} subStatus={rec.subStatus} />
+                            {isHighlighted && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-olive/25 text-dark-forest text-[11px] font-bold">
+                                {t(lang, 'Selected Product', 'चुना गया उत्पाद')}
+                              </span>
+                            )}
+                            {latestDecision && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-brand/12 text-emerald-brand text-[11px] font-bold">
+                                {latestDecision.action === 'accepted'
+                                  ? t(lang, 'Price Updated', 'कीमत अपडेट की गई')
+                                  : t(lang, 'Kept Current Price', 'वर्तमान कीमत रखी गई')}
+                              </span>
+                            )}
                             {!guardrail.valid && (
                               <GuardrailWarningBadge text="Below Minimum Safe Price" />
                             )}
@@ -378,6 +403,19 @@ export const RecommendationsPage: React.FC<RecommendationsPageProps> = ({
                             onClick={() => onRejectRecommendation(pid)}
                           >
                             {t(lang, 'Keep My Current Price', 'वर्तमान कीमत रखें')}
+                          </Button>
+                        )}
+
+                        {latestDecision && !latestDecision.undone && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                            onClick={() => onUndoDecision(latestDecision.id)}
+                          >
+                            {latestDecision.action === 'accepted'
+                              ? t(lang, 'Undo Last Change', 'पिछला बदलाव वापस लें')
+                              : t(lang, 'Clear Kept Status', 'स्थिति रीसेट करें')}
                           </Button>
                         )}
 

@@ -1,4 +1,5 @@
 import { Language } from '../types/pricing';
+import { sanitizeCsvCell } from './sanitize';
 
 export function formatIndianNumber(value: number, decimals = 0): string {
   if (!Number.isFinite(value)) return '0';
@@ -39,18 +40,19 @@ export function formatDurationSeconds(seconds: number | null): string {
 
 export function downloadCSV(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]): void {
   const escape = (cell: string | number | boolean | null | undefined) => {
-    const str = cell === null || cell === undefined ? '' : String(cell);
+    const str = sanitizeCsvCell(cell);
     if (str.includes(',') || str.includes('"') || str.includes('\n')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   };
+  const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   const csvContent = [headers.map(escape).join(','), ...rows.map((row) => row.map(escape).join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', filename);
+  link.setAttribute('download', safeFilename);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

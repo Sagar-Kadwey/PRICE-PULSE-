@@ -25,7 +25,10 @@ import { SimulatorPage } from './pages/SimulatorPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { CompliancePage } from './pages/CompliancePage';
 import { SettingsPage } from './pages/SettingsPage';
+import { LegalDocTab, LegalPage } from './pages/LegalPage';
 import { AskAssistantDrawer } from './components/panels/AskAssistantDrawer';
+import { AuthModal, AuthStatusInfo, AuthUser } from './components/modals/AuthModal';
+import { DEFAULT_SETTINGS } from './engine/pricingEngine';
 
 function makeAudit(
   event_type: AuditLogEntry['event_type'],
@@ -52,6 +55,8 @@ export default function App() {
   });
 
   const [activePage, setActivePage] = useState<PageId>('home');
+  const [legalTab, setLegalTab] = useState<LegalDocTab>('privacy');
+  const [welcomeLegalOpen, setWelcomeLegalOpen] = useState(false);
   const [adviceFilterTab, setAdviceFilterTab] = useState<AdviceFilterTab>('all');
   const [globalSearch, setGlobalSearch] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -60,6 +65,43 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [geminiLoadingKey, setGeminiLoadingKey] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Session token and user stay strictly in React memory (never persisted to localStorage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatusInfo>({
+    envAdminConfigured: false,
+    adminClaimed: false,
+  });
+
+  const [privacyNoticeAck, setPrivacyNoticeAck] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('price_pulse_privacy_ack') === '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const refreshAuthStatus = () => {
+    fetch('/api/auth/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.adminClaimed === 'boolean') {
+          setAuthStatus({
+            envAdminConfigured: Boolean(data.envAdminConfigured),
+            adminClaimed: Boolean(data.adminClaimed),
+          });
+        }
+      })
+      .catch(() => {
+        // Offline / local fallback remains available
+      });
+  };
+
+  useEffect(() => {
+    refreshAuthStatus();
+  }, []);
 
   // Persist every state change to modular storage
   useEffect(() => {
@@ -119,6 +161,77 @@ export default function App() {
     } else {
       handleExploreDemoFromWelcome();
     }
+  };
+
+  const handleOpenLegal = (tab: LegalDocTab) => {
+    setLegalTab(tab);
+    if (!state.hasCompletedOnboarding) {
+      setWelcomeLegalOpen(true);
+    } else {
+      setActivePage('legal');
+    }
+  };
+
+  const handleDismissPrivacyNotice = () => {
+    setPrivacyNoticeAck(true);
+    try {
+      window.localStorage.setItem('price_pulse_privacy_ack', '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleAuthSuccess = (token: string, user: AuthUser) => {
+    setAuthToken(token);
+    setAuthUser(user);
+    refreshAuthStatus();
+    pushToast(`Signed in as ${user.name} (${user.role === 'admin' ? 'Owner' : 'Member'}).`);
+  };
+
+  const handleLogout = async () => {
+    const token = authToken;
+    setAuthToken(null);
+    setAuthUser(null);
+    if (token) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        // Session already cleared locally
+      }
+    }
+    pushToast('Signed out securely.', 'info');
+  };
+
+  const handleEraseLocalData = () => {
+    storage.clear();
+    try {
+      window.localStorage.removeItem('price_pulse_privacy_ack');
+    } catch {
+      // ignore
+    }
+    const emptyState: AppStorageState = {
+      products: [],
+      sales: [],
+      competitorListings: [],
+      matchDecisions: [],
+      geminiMatchSuggestions: {},
+      recommendationDecisions: [],
+      accuracyLabels: [],
+      eventReminders: [],
+      auditLog: [],
+      settings: { ...DEFAULT_SETTINGS, language: state.settings.language },
+      importFinishedAt: null,
+      firstInsightAt: null,
+      hasUserUploadedData: false,
+      hasCompletedOnboarding: false,
+    };
+    setState(emptyState);
+    setWelcomeLegalOpen(false);
+    setActivePage('home');
+    pushToast('All local catalog, sales, and preference data has been erased.', 'info');
   };
 
   // Core App Actions
@@ -324,11 +437,19 @@ export default function App() {
     if (!analysis || !match) return;
 
     const key = `${productId}::${listingId}`;
+    if (!authToken) {
+      pushToast('Please sign in first to use AI-assisted match checks.', 'warning');
+      setAuthModalOpen(true);
+      return;
+    }
     setGeminiLoadingKey(key);
     try {
       const res = await fetch('/api/match-assist', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
         body: JSON.stringify({
           ownerTitle: analysis.product.product_name,
           competitorTitle: match.listing.listing_title,
@@ -337,7 +458,12 @@ export default function App() {
         }),
       });
       const data = await res.json();
-      if (res.ok && data.available && data.result) {
+      if (res.status === 401) {
+        setAuthToken(null);
+        setAuthUser(null);
+        setAuthModalOpen(true);
+        pushToast('Your session expired. Please sign in again.', 'warning');
+      } else if (res.ok && data.available && data.result) {
         setState((prev) => ({
           ...prev,
           geminiMatchSuggestions: {
@@ -557,17 +683,74 @@ export default function App() {
     pushToast('Removed reminder.', 'info');
   };
 
+  // Scroll smoothly to top when switching pages or selecting a product from Home
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activePage, highlightedRecProductId]);
+
+  const privacyBanner = !privacyNoticeAck ? (
+    <div
+      role="region"
+      aria-label="Privacy and local storage notice"
+      className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-lg z-50 bg-dark-forest text-white rounded-2xl p-4 pp-shadow-float border border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+    >
+      <p className="leading-relaxed text-white/90">
+        <strong className="text-olive">Privacy-first notice:</strong> Price Pulse uses{' '}
+        <strong>zero ad or analytics cookies</strong>. Your catalog stays in your browser&apos;s
+        local storage only.
+      </p>
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => handleOpenLegal('cookies')}
+          className="underline font-bold text-white/90 hover:text-white cursor-pointer"
+        >
+          Details
+        </button>
+        <button
+          type="button"
+          onClick={handleDismissPrivacyNotice}
+          className="px-3.5 py-1.5 rounded-full bg-olive text-dark-forest font-extrabold cursor-pointer hover:brightness-95"
+        >
+          Got it
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   // First-time Welcome Experience
   if (!state.hasCompletedOnboarding) {
     return (
       <>
-        <WelcomePage
-          language={state.settings.language}
-          onToggleLanguage={handleToggleLanguage}
-          onAnalyseMyPrices={handleAnalyseFromWelcome}
-          onUploadBusinessData={handleUploadFromWelcome}
-          onExploreDemoStore={handleExploreDemoFromWelcome}
-        />
+        {welcomeLegalOpen ? (
+          <div className="min-h-screen bg-cream px-4 sm:px-8 py-8">
+            <div className="max-w-4xl mx-auto mb-4">
+              <button
+                type="button"
+                onClick={() => setWelcomeLegalOpen(false)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-deep-teal text-white text-xs font-bold cursor-pointer hover:bg-dark-forest"
+              >
+                ← Back to Welcome
+              </button>
+            </div>
+            <LegalPage
+              language={state.settings.language}
+              initialTab={legalTab}
+              businessName={state.settings.businessName}
+              onEraseLocalData={handleEraseLocalData}
+            />
+          </div>
+        ) : (
+          <WelcomePage
+            language={state.settings.language}
+            onToggleLanguage={handleToggleLanguage}
+            onAnalyseMyPrices={handleAnalyseFromWelcome}
+            onUploadBusinessData={handleUploadFromWelcome}
+            onExploreDemoStore={handleExploreDemoFromWelcome}
+            onOpenLegal={handleOpenLegal}
+          />
+        )}
+        {privacyBanner}
         <ToastContainer
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -587,6 +770,7 @@ export default function App() {
           }
           setActivePage(page);
         }}
+        onOpenLegal={handleOpenLegal}
         settings={state.settings}
         summary={summary}
         searchQuery={globalSearch}
@@ -594,6 +778,9 @@ export default function App() {
         onRefreshAnalysis={handleRefreshAnalysis}
         onToggleLanguage={handleToggleLanguage}
         onOpenAssistant={() => setAssistantOpen(true)}
+        authUser={authUser}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onLogout={handleLogout}
         isRefreshing={isRefreshing}
       >
         <AnimatePresence mode="wait">
@@ -608,6 +795,7 @@ export default function App() {
               <HomePage
                 analyses={analyses}
                 summary={summary}
+                decisions={state.recommendationDecisions}
                 settings={state.settings}
                 onNavigate={setActivePage}
                 onReviewProductAdvice={(productId, filterTab) => {
@@ -670,6 +858,7 @@ export default function App() {
                   setAdviceFilterTab('all');
                   setActivePage('advice');
                 }}
+                onOpenPrivacy={() => handleOpenLegal('privacy')}
               />
             )}
 
@@ -717,11 +906,26 @@ export default function App() {
               />
             )}
 
+            {activePage === 'legal' && (
+              <LegalPage
+                language={state.settings.language}
+                initialTab={legalTab}
+                businessName={state.settings.businessName}
+                onEraseLocalData={handleEraseLocalData}
+              />
+            )}
+
             {activePage === 'settings' && (
               <SettingsPage
                 settings={state.settings}
                 eventReminders={state.eventReminders}
                 hasUserUploadedData={state.hasUserUploadedData}
+                authUser={authUser}
+                authToken={authToken}
+                authStatus={authStatus}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onLogout={handleLogout}
+                onOpenLegal={handleOpenLegal}
                 onSaveSettings={handleSaveSettings}
                 onAddEventReminder={handleAddEventReminder}
                 onDeleteEventReminder={handleDeleteEventReminder}
@@ -742,7 +946,22 @@ export default function App() {
         analyses={analyses}
         summary={summary}
         settings={state.settings}
+        authToken={authToken}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        authStatus={authStatus}
+        onAuthSuccess={handleAuthSuccess}
+        onOpenLegalDoc={(doc) => {
+          setAuthModalOpen(false);
+          handleOpenLegal(doc);
+        }}
+      />
+
+      {privacyBanner}
 
       <ToastContainer
         toasts={toasts}
